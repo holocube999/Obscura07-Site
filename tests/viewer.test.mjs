@@ -39,10 +39,12 @@ test('one Sellone WebPlayer preserves catalog UI and safe iframe',()=>{
  assert.ok(html.includes('id="playframe"'));
  assert.ok(html.includes('sandbox="allow-scripts'));
  assert.ok(html.includes('id="localAppFrame"'));
- assert.ok(html.includes('id="playframe" title="Conversione JavaScript" loading="eager" allowfullscreen sandbox="allow-scripts allow-pointer-lock allow-forms allow-downloads"'));
- assert.ok(html.includes('id="localAppFrame" class="hidden" title="Applicazione pubblica verificata"'));
- for(const script of ['./github-runtime.js','./retro-runtime.js','./catalog.js'])
-  assert.ok(html.includes('src="'+script+'"'));
+ assert.ok(html.includes('id="playframe" allow="gamepad" title="Conversione JavaScript" loading="eager" allowfullscreen sandbox="allow-scripts allow-pointer-lock allow-forms allow-downloads"'));
+ assert.ok(html.includes('id="localAppFrame" allow="gamepad" class="hidden" title="Applicazione pubblica verificata"'));
+ assert.ok(html.includes('src="../assets/obscura-webplayer-runtime.js?'), 'missing integrated production WebPlayer runtime');
+ const runtime=read('assets/obscura-webplayer-runtime.js');
+ for(const api of ['SelloneGitHub','SelloneRetro','SelloneBundle','SelloneNullGodStorage'])
+  assert.ok(runtime.includes(api),'missing runtime module '+api);
  assert.ok(js.includes("q.get('repo')"));
  assert.ok(js.includes('showDetail(initial,'));
  assert.ok(js.includes('GH.load('));
@@ -93,6 +95,7 @@ test('generic PUAE and VICE engines load ADF/D64/T64/PRG only from session cache
  assert.ok(emu.includes('EJS_gameUrl'));
  assert.ok(emu.includes('EJS_biosUrl'));
  assert.ok(emu.includes('EJS_pathtodata'));
+ assert.ok(emu.includes('window.EJS_startOnLoaded=true;'),'pressing Avvia supporto must actually boot the emulator');
  assert.ok(sw.includes('caches.open(CACHE)'));
  assert.ok(sw.includes("scope.pathname+'virtual/'"));
  assert.ok(bridge.includes('cache.delete(url)'));
@@ -145,4 +148,78 @@ test('no proprietary Amiga / C64 media or secrets tracked by public site',()=>{
  assert.deepEqual(bad,[]);
  assert.ok(!read('catalog.json').includes('github_pat_'));
  assert.ok(!read('catalog.json').includes('AMIROMTYPE1'));
+});
+
+test('historical revisions, permanent links and complete repository ZIP integration',()=>{
+ const gh=read('viewer/github-runtime.js'),ui=read('viewer/sellone-ui.js'),catalog=read('viewer/catalog.js');
+ assert.match(gh,/selloneDownloadArchive/);
+ assert.match(gh,/checkBlob\(bytes,file.sha\)/);
+ assert.match(gh,/async function discoverMedia\(input,requestedRef=''\)/);
+ assert.match(ui,/sellone-download-link/);
+ assert.match(ui,/history-zip/);
+ assert.match(ui,/url.searchParams.set\('ref',item.ref\)/);
+ assert.doesNotMatch(ui,/const checks=data.revisions.map\(render\)/);
+ assert.match(catalog,/selectedRevision\)/);
+ assert.match(read('assets/obscura-webplayer-runtime.js'),/selloneDownloadArchive/);
+});
+
+test('historical links survive token unlock and open their exact revision',()=>{
+ const c=read('viewer/catalog.js');
+ assert.ok(c.includes('resumeAfterAuthorization'));
+ assert.ok(c.includes('return githubHTML({explicit:{ref:selectedRevision,path}})'));
+ assert.ok(c.includes('initialRef&&initialPath?{ref:initialRef,path:initialPath,mode:\'js\'}'));
+ assert.ok(read('assets/obscura-webplayer-runtime.js').includes('resumeAfterAuthorization'));
+});
+
+test('private historical ZIP is reconstructed from verified blobs and does not leak the token',async()=>{
+ const {default:vm}=await import('node:vm'),{createHash,webcrypto}=await import('node:crypto');
+ const revision='a'.repeat(40),prefix='https://api.github.com/repos/holocube999/PrivateDemo';
+ const source=Buffer.from('console.log("private revision");\n'),name='src/app.js';
+ const empty=Buffer.alloc(0);
+ const hash=bytes=>createHash('sha1').update(Buffer.from('blob '+bytes.length+'\0')).update(bytes).digest('hex');
+ const sha=hash(source),emptySha=hash(empty),requests=[];
+ const commit={sha:revision},meta={private:true,default_branch:'main'};
+ const tree={truncated:false,tree:[
+  {type:'blob',path:name,sha,size:source.length},
+  {type:'blob',path:'README.md',sha:emptySha,size:0}
+ ]};
+ const results=new Map([
+  [prefix,meta],[prefix+'/commits/main',commit],
+  [prefix+'/git/trees/'+revision+'?recursive=1',tree],
+  [prefix+'/git/blobs/'+sha,{encoding:'base64',content:source.toString('base64')}],
+  [prefix+'/commits?per_page=20&page=1',[{sha:revision,commit:{message:'Initial code',committer:{date:'2026-11-01T00:00:00Z'}}}]]
+ ]);
+ const fakeFetch=async(uri,opt)=>{
+  requests.push({uri,headers:opt?.headers||{}});
+  if(!results.has(uri))throw Error('Unexpected GitHub request '+uri);
+  return {ok:true,headers:{get(){return null}},json:async()=>results.get(uri)};
+ };
+ const env={window:{},crypto:webcrypto,localStorage:{getItem(){return null},removeItem(){},setItem(){}},
+  fetch:fakeFetch,TextEncoder,TextDecoder,Blob,atob,btoa,Date,Map,Set,Uint8Array,Uint32Array,DataView,Promise,URL};
+ vm.runInNewContext(read('viewer/github-runtime.js'),env,{timeout:3000});
+ const gh=env.window.SelloneGitHub;
+ await gh.setToken('fake-private-token-1234567890','',false);
+ const progress=[],archive=await gh.selloneDownloadArchive('PrivateDemo',revision,p=>progress.push(p.done));
+ assert.equal(archive.ref,revision);assert.equal(archive.files,2);
+ assert.deepEqual(progress,[1,2]);
+ const bytes=Buffer.from(await archive.blob.arrayBuffer()),dv=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
+ assert.equal(dv.getUint32(0,true),0x04034b50,'ZIP local file header');
+ const count=dv.getUint16(26,true),size=dv.getUint32(18,true);
+ assert.equal(bytes.subarray(30,30+count).toString(),name);
+ assert.deepEqual(bytes.subarray(30+count,30+count+size),source);
+ assert.ok(bytes.includes(Buffer.from('PK\x05\x06')),'ZIP end of central directory');
+ assert.equal(requests.filter(r=>r.uri.includes('/git/blobs/')).length,1,'Empty file requires no blob API call');
+ assert.ok(requests.every(r=>!r.uri.includes('token=')),'Token never added to URL');
+ assert.ok(requests.some(r=>r.headers.Authorization==='Bearer fake-private-token-1234567890'));
+ const revisions=await gh.selloneVersions('PrivateDemo');
+ assert.equal(revisions.revisions[0].sha,revision,'Commit history must work without any HTML build');
+});
+test('public archive uses GitHub ZIP without per-file API calls',async()=>{
+ const {default:vm}=await import('node:vm');let requests=0;
+ const ctx={window:{},localStorage:{getItem(){return null}},TextEncoder,TextDecoder,Blob,Date,Uint8Array,Uint32Array,DataView,
+  fetch:async()=>{requests++;return {ok:true,headers:{get(){return null}},json:async()=>({private:false,default_branch:'main'})}}};
+ vm.runInNewContext(read('viewer/github-runtime.js'),ctx,{timeout:3000});
+ const zip=await ctx.window.SelloneGitHub.selloneDownloadArchive('PublicDemo');
+ assert.equal(zip.url,'https://github.com/holocube999/PublicDemo/archive/main.zip');
+ assert.equal(requests,1);
 });

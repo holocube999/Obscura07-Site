@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="it">
 <head>
+<script>if(new URLSearchParams(location.search).get('app')==='1'&&new URLSearchParams(location.search).get('repo')==='NULLGOD-MUSIC')document.documentElement.classList.add('sellone-app-mode');</script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#0a0b12">
@@ -8,6 +9,8 @@
 <meta name="description" content="Sellone Viewer — catalogo di progetti e anteprime web autorizzate di OBSCURA/07.">
 <title>Sellone Viewer · OBSCURA/07</title>
 <style>
+html,body{overscroll-behavior-y:none}
+html.sellone-app-mode #playarea,html.sellone-app-expanded #playarea{overscroll-behavior:contain}
 :root{color-scheme:dark;background:#080a0f;color:#e6e7ee;font:15px/1.55 system-ui,Segoe UI,Arial,sans-serif;--pane:#121521;--edge:#303646;--muted:#acb2c3;--accent:#b1a0ee}
 *{box-sizing:border-box}body{margin:0}a{color:#c5bafa}
 .top{border-bottom:1px solid var(--edge);display:flex;align-items:center;justify-content:space-between;gap:16px;padding:13px clamp(17px,3vw,45px);background:#0e111a}
@@ -19,7 +22,23 @@ h2{font-size:1.5rem;letter-spacing:-.025em;margin:0}h3{font-size:1.1rem;margin:4
 .lede{color:#b9c0ce;max-width:740px;font-size:1.05rem}
 .panel{background:var(--pane);border:1px solid var(--edge);border-radius:16px}
 .toolbar{margin:31px 0 17px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
-#search{background:#171b29;color:#fff;border:1px solid #48506b;border-radius:9px;padding:13px 15px;font:inherit;flex:1;min-width:190px}
+#search{background:#171b29;color:#fff;border:1px solid #48506b;border-radius:9px;padding:11px 13px;font:inherit;flex:1;min-width:190px}
+.catalog-control{font-size:10px;color:#aab1c3;display:flex;flex-direction:column;gap:3px;letter-spacing:.02em}
+.catalog-control select{background:#171b29;color:#e8e7ef;border:1px solid #48506b;border-radius:8px;font:12px/1.4 system-ui,sans-serif;padding:9px 26px 9px 10px;max-width:220px}
+.catalog-groups{margin:20px 0 50px}
+.catalog-group{margin:0 0 29px}
+.catalog-group-header{display:flex;gap:12px;align-items:baseline;border-bottom:1px solid #2b3040;padding:0 0 7px}
+.catalog-group-header h2{font-size:16px;font-weight:650;margin:0;letter-spacing:-.015em}
+.catalog-count{color:#8991a6;font-size:11px;font-variant-numeric:tabular-nums}
+.catalog-group .grid{margin:12px 0 0}
+.project-release{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin:-3px 0 11px;color:#9da8b9;font-size:10px;font-variant-numeric:tabular-nums}
+.project-release time{color:#b6bac9}
+.new-badge{font-size:9px;letter-spacing:.06em;font-weight:750;line-height:1.5;border-radius:4px;border:1px solid #38755e;color:#a9e0c3;background:#203d32;padding:1px 4px}
+.new-badge.is-blink{animation:sellone-new-pulse 3.4s ease-in-out infinite}
+.new-badge.is-dark{border-color:#355246;color:#719d86;background:#1c2d26}
+@keyframes sellone-new-pulse{0%,100%{opacity:1}50%{opacity:.53}}
+@media(prefers-reduced-motion:reduce){.new-badge.is-blink{animation:none}}
+@media(max-width:650px){.catalog-control select{max-width:none}.toolbar{gap:9px}.catalog-control{flex:1;min-width:130px}.catalog-control select{width:100%}.stat{width:100%}}
 .stat{color:var(--muted);font-size:13px}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:13px;margin:20px 0 55px}
 .project{padding:19px;min-height:185px;display:flex;flex-direction:column}
@@ -75,6 +94,95 @@ h2{font-size:1.5rem;letter-spacing:-.025em;margin:0}h3{font-size:1.1rem;margin:4
 #message{font-size:12px;color:var(--muted);margin-bottom:12px}
 footer{border-top:1px solid var(--edge);padding:22px clamp(18px,3vw,45px);font-size:12px;color:var(--muted)}
 @media(max-width:600px){.topnav{gap:12px}.project{min-height:165px}#playarea{padding:4px}#playframe{min-height:440px;height:70svh}}
+
+/* Dedicated NULLGOD entry: the original private repository and token gate
+ * remain managed by Sellone WebPlayer. The guest never receives credentials. */
+html.sellone-app-mode .top,html.sellone-app-mode footer,
+html.sellone-app-mode #back,html.sellone-app-mode #detailKind,
+html.sellone-app-mode .detail-layout,
+html.sellone-app-mode #viewModes,html.sellone-app-mode #playerOptionsToggle,
+html.sellone-app-mode .player-heading,
+html.sellone-app-mode #gameHeader,html.sellone-app-mode .pane-name,
+html.sellone-app-mode #sellone-fullscreen{display:none!important}
+html.sellone-app-mode main{width:100%;max-width:none;margin:0;padding:0}
+html.sellone-app-mode #detail{margin:0}
+html.sellone-app-mode #playerControls{padding:0 10px;border:0;background:#0b0a12}
+html.sellone-app-mode #playerOptions{display:none!important}
+html.sellone-app-mode #playarea{padding:0!important;margin:0!important;border:0!important;border-radius:0!important}
+html.sellone-app-mode #playframe{height:100dvh!important;min-height:100dvh!important;border-radius:0!important}
+html.sellone-app-mode #authBox{padding:22px;max-width:620px;margin:8vh auto;border:1px solid #685383;
+ background:#191422;border-radius:14px;box-shadow:0 20px 70px #000b}
+html.sellone-app-mode #authBox input{max-width:100%;min-width:160px}
+html.sellone-app-mode #playerStatus{font-size:12px;text-align:center;padding:4px}
+html.sellone-app-mode #sourcePane{display:none!important}
+
+#appAccess{position:fixed;inset:0;z-index:2147483000;display:grid;place-items:center;background:#09080d;padding:20px}
+#appAccess[hidden]{display:none}
+#appAccess form{width:min(340px,100%);display:grid;gap:14px;padding:28px;background:#121019;border:1px solid #49316e;border-radius:12px}
+.accessBrand{font-weight:800;font-size:23px;color:#e5e1eb;margin-bottom:16px}.accessBrand small{font:11px monospace;color:#b5a0d4}
+#appAccess label{font-size:13px;color:#b9b5c1}
+#appAccess input{width:100%;background:#09080d;border:1px solid #49316e;border-radius:6px;padding:12px;color:#e5e1eb}
+#appAccess button{padding:11px;border:0;border-radius:6px;background:#8258b8;color:white;font-weight:700;cursor:pointer}
+#appAccessError{min-height:18px;margin:0;color:#dc455a;font-size:12px}
+html.sellone-app-mode #authBox,html.sellone-app-mode #playerStatus,html.sellone-app-mode #detailStatus{display:none!important}
+#appAccess button:not(:disabled):active{filter:brightness(.91);box-shadow:inset 0 1px 3px #0005}
+
+/* Dedicated app mode: the host is infrastructure, never visible application UI. */
+html.sellone-app-mode,html.sellone-app-mode body{height:100%;margin:0;overflow:hidden;background:#09080d}
+html.sellone-app-mode #listing,
+html.sellone-app-mode #playerControls,
+html.sellone-app-mode #unavailable,
+html.sellone-app-mode #detailStatus,
+html.sellone-app-mode #playerStatus,
+html.sellone-app-mode .detail-layout,
+html.sellone-app-mode #sellone-fullscreen{display:none!important}
+html.sellone-app-mode main,html.sellone-app-mode #detail{margin:0!important;padding:0!important;border:0!important;max-width:none!important;width:100%!important}
+html.sellone-app-mode #playarea:not(.hidden){position:fixed!important;inset:0!important;width:100%!important;height:100dvh!important;gap:0!important;padding:0!important;margin:0!important;border:0!important;background:#09080d!important;overflow:hidden!important}
+html.sellone-app-mode #jsPane{width:100%;height:100%;min-width:0;min-height:0;padding:0!important;margin:0!important;border:0!important;border-radius:0!important;overflow:hidden}
+html.sellone-app-mode #playframe{display:block;width:100%!important;height:100%!important;min-height:0!important;border:0!important;border-radius:0!important}
+
+
+/* Obscura identity: sober studio mark and product, no color effects. */
+#appAccess form{width:min(380px,100%);border-color:#49316e;background:#121019;border-radius:9px;padding:30px}
+.accessBrand{display:grid;grid-template-columns:auto 1fr;gap:5px 13px;align-items:baseline;margin-bottom:20px;text-shadow:none!important;filter:none!important}
+.accessStudio{font:650 16px/1.2 system-ui,sans-serif;letter-spacing:.025em;color:#e5e1eb}
+.accessProduct{font:500 22px/1.2 system-ui,sans-serif;letter-spacing:-.035em;color:#b5a0d4}
+.accessSlash{font-weight:300;color:#49316e;margin-right:6px}
+.accessBrand .accessMusic{grid-column:2;font:500 9px/1.4 ui-monospace,monospace;letter-spacing:.12em;color:#b9b5c1}
+#appAccess input{background:#09080d;border-color:#49316e;color:#e5e1eb}
+#appAccess input:focus{outline:1px solid #8258b8;outline-offset:2px}
+#appAccess button{background:#49316e;color:#e5e1eb}
+#appAccess button:hover{background:#62418e}
+#appAccessError{line-height:1.5;font-size:12px;color:#dc455a}
+
+/* Spotifree runs inside the existing WebPlayer. The full host panel is
+   recoverable without navigating away or reloading the private application. */
+#webplayerPanelToggle{display:none;position:fixed;right:8px;bottom:8px;z-index:2147482000;padding:3px 6px;border:1px solid #68607788;border-radius:5px;background:#101018c9;color:#b4acbd;font:10px/1.2 system-ui,sans-serif;cursor:pointer;opacity:.62;max-width:calc(100vw - 16px)}
+#webplayerPanelToggle:hover,#webplayerPanelToggle:focus-visible{opacity:1;outline-offset:2px}
+html.sellone-app-mode #webplayerPanelToggle,html.sellone-app-expanded #webplayerPanelToggle{display:block}
+html.sellone-app-expanded body{overflow:auto}
+html.sellone-app-expanded #webplayerPanelToggle{background:#302640;color:#f4eaff;opacity:.95}
+
+
+/* Spotifree wordmark shared visually by the private login and the player header. */
+#appAccess form{position:relative;width:min(420px,100%);min-height:300px;padding:clamp(22px,5vw,34px);
+ background:#121117;border:1px solid #584476;border-radius:14px;box-shadow:0 24px 90px #0009}
+#appAccess .accessBrand{display:flex;flex-direction:column;align-items:flex-start;gap:7px;
+ margin:0 0 23px;white-space:nowrap;text-shadow:none;filter:none;line-height:1}
+#appAccess .accessBrandStudio{display:flex;align-items:baseline;gap:6px}
+#appAccess .accessBrandCore{display:inline-flex;align-items:baseline;font:800 clamp(16px,4vw,21px)/1.05 system-ui,Roboto,sans-serif;letter-spacing:-.9px}
+#appAccess .accessBrandBracket{color:#b8a6f7;font-weight:500}
+#appAccess .accessBrandNull{color:#f2f0f5;font-weight:800}
+#appAccess .accessBrandGod{color:#b8a6f7;font-weight:900;letter-spacing:-.7px}
+#appAccess .accessBrandDivider{font:400 16px/1 ui-monospace,monospace;color:#7a7084}
+#appAccess .accessBrandMusic{font:600 11px/1 ui-monospace,monospace;color:#c8b9d8;letter-spacing:0}
+#appAccess .accessBrandProduct{font:850 clamp(31px,6vw,42px)/1 system-ui,Roboto,sans-serif;letter-spacing:-1.7px}
+#appAccess .accessBrandSpoti{color:#ac84ee}
+#appAccess .accessBrandFree{color:#fbf9fe}
+#appAccess .accessVersion{display:block;text-align:right;opacity:.45;font:9px/1 ui-monospace,monospace;
+ color:#a79bab;margin:-3px -8px -10px 0;pointer-events:none}
+@media(max-width:420px){#appAccess form{padding:24px}#appAccess .accessBrand{margin-bottom:18px}}
+
 </style>
 <link rel="stylesheet" href="./sellone-ui.css">
 </head>
@@ -90,10 +198,17 @@ footer{border-top:1px solid var(--edge);padding:22px clamp(18px,3vw,45px);font-s
 <p class="lede">Tutti i progetti. Apri le build disponibili, anche dal telefono.</p>
 <div class="toolbar">
 <input id="search" type="search" autocomplete="off" placeholder="Cerca un progetto…" aria-label="Cerca un progetto">
+<label class="catalog-control">Categoria <select id="categoryFilter" aria-label="Filtra macro-categoria">
+<option value="all">Tutte</option>
+</select></label>
+<label class="catalog-control">Ordina <select id="sortOrder" aria-label="Ordina progetti">
+<option value="recent">Ultimo aggiornamento</option>
+<option value="az">Alfabetico A–Z</option>
+</select></label>
 <span class="stat" id="stats" aria-live="polite">Caricamento catalogo…</span>
 </div>
 <div id="message" role="status"></div>
-<div class="grid" id="grid" aria-label="Catalogo progetti"></div>
+<div class="catalog-groups" id="grid" aria-label="Catalogo progetti raggruppato per categoria"></div>
 </section>
 <section id="detail" class="hidden">
 <a id="back" href="./">← Torna a tutti i progetti</a>
@@ -103,38 +218,40 @@ footer{border-top:1px solid var(--edge);padding:22px clamp(18px,3vw,45px);font-s
 <div class="actions" id="detailActions"></div>
 </div>
 <section class="panel player-controls" id="playerControls" aria-label="Controlli Sellone WebPlayer">
-<div id="gameHeader" class="eyebrow">SELLONE WEBPLAYER · GITHUB</div>
+<div class="player-heading"><div id="gameHeader" class="eyebrow">SELLONE WEBPLAYER · GITHUB</div><button id="playerOptionsToggle" type="button" aria-expanded="false" aria-controls="playerOptions">Opzioni</button></div>
 <div id="viewModes" role="group" aria-label="Modalità di visualizzazione">
-<button type="button" data-view="js" aria-pressed="true">Solo JavaScript</button>
-<button type="button" data-view="original" aria-pressed="false">Solo originale</button>
-<button type="button" data-view="both" aria-pressed="false">JS + Originale</button>
-<button type="button" data-view="source" aria-pressed="false">Sorgenti</button>
+<button type="button" data-view="js" aria-label="Solo JavaScript" aria-pressed="true"><span class="mode-label">JavaScript</span></button>
+<button type="button" data-view="original" aria-label="Solo originale" aria-pressed="false"><span class="mode-label">Originale</span></button>
+<button type="button" data-view="both" aria-label="JS + Originale" aria-pressed="false"><span class="mode-label">Confronto</span></button>
+<button type="button" data-view="source" aria-label="Sorgenti" aria-pressed="false"><span class="mode-label">Sorgenti</span></button>
 </div>
+<div id="playerOptions" class="hidden">
 <div class="tools" id="webControls">
-<button class="action" type="button" id="loadLatest">▶ Ultima build GitHub</button>
+<button class="action" type="button" id="loadLatest">Ultima build</button>
 <label for="htmlCandidates">HTML</label><select id="htmlCandidates" aria-label="Build HTML"><option value="">Automatico</option></select>
-<button class="action secondary" type="button" id="reloadSelected">↻ Ricarica</button>
+<button class="action secondary" type="button" id="reloadSelected">Ricarica</button>
 </div>
 <div class="tools" id="retroControls">
 <label for="mediaInput">ADF / D64 / T64 / PRG</label>
 <input id="mediaInput" type="file" accept=".adf,.d64,.t64,.prg">
 <label for="kickInput">Kickstart (Amiga)</label>
 <input id="kickInput" type="file" accept=".rom,.bin,.kick,.a500,.a1200">
-<button class="action" type="button" id="bootRetro">▶ Avvia supporto</button>
+<button class="action" type="button" id="bootRetro">Avvia supporto</button>
 <button class="action secondary" type="button" id="loadGitMedia">GitHub media</button>
 <select id="mediaCandidates" aria-label="Media GitHub disponibili" class="hidden"></select>
-<button class="action secondary" type="button" id="stopRetro">■ Ferma</button>
+<button class="action secondary" type="button" id="stopRetro">Ferma</button>
 </div>
 <div class="tools hidden" id="sourceControls">
 <label for="sourceFiles">File repository</label>
 <select id="sourceFiles" aria-label="Sorgenti disponibili"><option value="">Seleziona file</option></select>
 <button class="action" type="button" id="openSource">Apri file</button>
-<button class="action secondary" type="button" id="reloadSource">↻ Ultima revisione</button>
+<button class="action secondary" type="button" id="reloadSource">Ultima revisione</button>
 </div>
 <div id="compareTools" class="tools hidden">
 <label><input id="linkedInput" type="checkbox" checked> Collega comandi</label>
-<button id="restartPair" class="action secondary" type="button">↻ Riavvia entrambi</button>
+<button id="restartPair" class="action secondary" type="button">Riavvia entrambi</button>
 <span id="syncFeedback" class="stat" aria-live="polite">Confronto sincronizzato sugli input, non sui cicli macchina.</span>
+</div>
 </div>
 <div id="playerStatus" role="status" aria-live="polite"></div>
 <div id="authBox" class="hidden">
@@ -149,8 +266,9 @@ footer{border-top:1px solid var(--edge);padding:22px clamp(18px,3vw,45px);font-s
 </div></div>
 </section>
 <div id="detailStatus" role="status"></div>
+<div id="buildSync" class="hidden" role="status"><span id="buildSyncLabel"></span> <button type="button" class="action secondary hidden" id="buildSyncUpdate">Carica nuova build</button></div>
 <div id="playarea" class="hidden">
-<section class="player-pane" id="jsPane" aria-label="Versione JavaScript"><span class="pane-name">VERSIONE JAVASCRIPT</span><iframe id="playframe" title="Conversione JavaScript" loading="eager" allowfullscreen sandbox="allow-scripts allow-pointer-lock allow-forms allow-downloads"></iframe><iframe id="localAppFrame" class="hidden" title="Applicazione pubblica verificata" loading="eager" allowfullscreen sandbox="allow-scripts allow-same-origin allow-forms allow-downloads"></iframe></section>
+<section class="player-pane" id="jsPane" aria-label="Versione JavaScript"><span class="pane-name">VERSIONE JAVASCRIPT</span><iframe id="playframe" allow="gamepad" title="Conversione JavaScript" loading="eager" allowfullscreen sandbox="allow-scripts allow-pointer-lock allow-forms allow-downloads"></iframe><iframe id="localAppFrame" allow="gamepad" class="hidden" title="Applicazione pubblica verificata" loading="eager" allowfullscreen sandbox="allow-scripts allow-same-origin allow-forms allow-downloads"></iframe></section>
 <section class="player-pane hidden" id="originalPane" aria-label="Versione originale"><span class="pane-name">VERSIONE ORIGINALE · EMULATORE</span><div id="originalStage"></div></section>
 <section id="sourcePane" class="hidden" aria-label="Sorgenti GitHub"></section>
 </div>
@@ -163,10 +281,24 @@ footer{border-top:1px solid var(--edge);padding:22px clamp(18px,3vw,45px);font-s
 </section>
 </main>
 <footer>SELLONE VIEWER · OBSCURA/07</footer>
-<script src="./github-runtime.js" defer></script>
-<script src="./web-bundler.js" defer></script>
-<script src="./retro-runtime.js" defer></script>
-<script src="./catalog.js" defer></script>
-<script src="./sellone-ui.js" defer></script>
+<button id="webplayerPanelToggle" type="button" aria-label="Mostra pannello WebPlayer" aria-expanded="false" aria-controls="playerControls" title="Mostra pannello WebPlayer">WebPlayer · +</button>
+<script>
+(()=>{'use strict';
+ const params=new URLSearchParams(location.search);
+ if(params.get('app')!=='1'||params.get('repo')!=='NULLGOD-MUSIC')return;
+ const root=document.documentElement,button=document.getElementById('webplayerPanelToggle');
+ const setExpanded=expanded=>{
+  root.classList.toggle('sellone-app-mode',!expanded);
+  root.classList.toggle('sellone-app-expanded',expanded);
+  button.setAttribute('aria-expanded',String(expanded));
+  button.setAttribute('aria-label',expanded?'Nascondi pannello WebPlayer':'Mostra pannello WebPlayer');
+  button.textContent=expanded?'WebPlayer · −':'WebPlayer · +';
+  button.title=expanded?'Nascondi pannello WebPlayer':'Mostra pannello WebPlayer';
+ };
+ button.addEventListener('click',()=>setExpanded(!root.classList.contains('sellone-app-expanded')));
+})();
+</script>
+
+<script src="../assets/obscura-webplayer-runtime.js?v=7" defer></script>
 <script src="../assets/embed-bridge.js" defer></script>
 </body></html>

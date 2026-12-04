@@ -37,3 +37,14 @@ test('unrelated paths and top-level pages never post routes',()=>{
   assert.equal(outside.calls.length,0);
   assert.equal(fixture('/Obscura07-Site/viewer/',false).calls.length,0);
 });
+
+test('state-only updates and overlapping hash/history events send one route',()=>{
+  const f=fixture();
+  f.history.replaceState({selection:2},'');
+  assert.equal(f.calls.length,1);
+  f.location.hash='#controls';
+  f.events.popstate();
+  f.events.hashchange();
+  assert.equal(f.calls.length,2);
+  assert.equal(f.calls[1].data.route,'viewer/?repo=JSQuest#controls');
+});

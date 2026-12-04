@@ -18,10 +18,22 @@ const glyphs={
  shrink:svg('<path d="M3 9h6V3m6 0v6h6M3 15h6v6m6 0v-6h6"/>'),
  history:svg('<path d="M3 12a9 9 0 1 0 3-6.7M3 3v6h6m3-2v5l3 2"/>')
 };
-function putIcon(el,icon){if(!el||el.querySelector('.sellone-icon'))return;const span=document.createElement('span');span.className='sellone-icon';span.innerHTML=glyphs[icon]||glyphs.disk;el.prepend(span)}
+function putIcon(el,icon){if(!el||el.querySelector('.sellone-icon'))return;const first=el.firstChild;if(first?.nodeType===3)first.textContent=first.textContent.replace(/^\s*[▶↻■⟳⏵▸]\s*/u,'');const span=document.createElement('span');span.className='sellone-icon';span.innerHTML=glyphs[icon]||glyphs.disk;el.prepend(span)}
 const modes={js:'js',original:'original',both:'both',source:'source'};
 for(const b of document.querySelectorAll('#viewModes [data-view]'))putIcon(b,modes[b.dataset.view]);
 for(const [id,key] of Object.entries({loadLatest:'play',reloadSelected:'reload',bootRetro:'play',stopRetro:'stop',loadGitMedia:'disk',openSource:'source',reloadSource:'reload',restartPair:'reload'}))putIcon($(id),key);
+/* Keep the game visible by default. Original media and source views expose their required controls. */
+const optionsPanel=$('playerOptions'),optionsToggle=$('playerOptionsToggle'),modeBar=$('viewModes');
+if(optionsPanel&&optionsToggle&&modeBar){
+ const expandOptions=open=>{optionsPanel.classList.toggle('hidden',!open);optionsToggle.setAttribute('aria-expanded',String(open))};
+ optionsToggle.addEventListener('click',()=>expandOptions(optionsPanel.classList.contains('hidden')));
+ const syncModeOptions=()=>{
+  const active=modeBar.querySelector('[data-view][aria-pressed="true"]')?.dataset.view;
+  if(active&&active!=='js')expandOptions(true);
+ };
+ new MutationObserver(syncModeOptions).observe(modeBar,{subtree:true,attributes:true,attributeFilter:['aria-pressed']});
+ syncModeOptions();
+}
 const mediaLabel=document.querySelector('label[for=mediaInput]'),kickLabel=document.querySelector('label[for=kickInput]');
 if(mediaLabel)putIcon(mediaLabel,'disk');if(kickLabel)putIcon(kickLabel,'chip');
 const indicator=document.createElement('span');indicator.className='sellone-platform';indicator.setAttribute('aria-label','Sistema originale');$('gameHeader')?.append(indicator);
@@ -73,6 +85,34 @@ dlg.addEventListener('click',e=>{if(e.target===dlg)dlg.close()});
 function textNode(parent,tag,value,cls){const el=document.createElement(tag);if(cls)el.className=cls;el.textContent=value;parent.append(el);return el}
 function displayDate(value){if(!value)return '';const d=new Date(value);return isNaN(d.getTime())?'':d.toLocaleDateString('it-IT',{day:'2-digit',month:'short',year:'numeric'})}
 let historySession=0;
+async function downloadRepository(repo,ref='',button=null,status=null){
+ if(button?.disabled)return;
+ status=status||$('message')||$('playerStatus');
+ const label=button?.textContent||'↓ ZIP';
+ if(button){button.disabled=true;button.textContent='ZIP…'}
+ try{
+  const result=await GH.selloneDownloadArchive(repo,ref,p=>{
+   if(button)button.textContent='ZIP '+p.done+'/'+p.total;
+   if(status)status.textContent='GitHub: '+p.done+'/'+p.total+' file verificati';
+  });
+  const a=document.createElement('a');a.href=result.url||URL.createObjectURL(result.blob);
+  if(result.url){a.target='_blank';a.rel='noopener noreferrer'}
+  else a.download=result.filename;
+  document.body.append(a);a.click();a.remove();
+  if(result.blob)setTimeout(()=>URL.revokeObjectURL(a.href),120000);
+  if(status)status.textContent='Download richiesto: '+result.filename;
+ }catch(e){if(status)status.textContent='ZIP: '+String(e.message||e)}
+ finally{if(button){button.disabled=false;button.textContent=label}}
+}
+window.addEventListener('sellone:download-zip',e=>{
+ const d=e.detail||{};if(/^[A-Za-z0-9_.-]{1,100}$/.test(d.repo||''))
+  downloadRepository(d.repo,d.ref||'',d.button,$('playerStatus'));
+});
+window.addEventListener('sellone:open-history',e=>{
+ const d=e.detail||{};if(/^[A-Za-z0-9_.-]{1,100}$/.test(d.repo||''))
+  openHistory(d.repo,d.title||d.repo);
+});
+
 async function openHistory(repo,title){
  const session=++historySession;
  dlg.querySelector('h2').textContent='Versioni · '+title;
@@ -95,11 +135,14 @@ async function openHistory(repo,title){
  function render(item){
   const row=textNode(rows,'div','','history-entry'),heading=textNode(row,'strong',item.name,'entry-title');
   textNode(row,'span',[displayDate(item.date),item.sha.slice(0,12)].filter(Boolean).join(' · '),'entry-meta');
-  const sizes=textNode(row,'span','Dimensione: calcolo su richiesta…','entry-meta');
+  const sizes=textNode(row,'span','Dimensione: calcolo alla selezione','entry-meta');
   if(item.description)textNode(row,'small',item.description,'entry-description');
   const actions=textNode(row,'div','','history-actions');
-  const run=textNode(actions,'button','▶ Avvia questa revisione','history-run'),code=textNode(actions,'button','⌘ Codice a questa revisione','history-code');
-  run.type=code.type='button';
+  const run=textNode(actions,'button','▶ Avvia','history-run'),
+   code=textNode(actions,'button','⌘ Codice','history-code'),
+   archive=textNode(actions,'button','↓ ZIP','history-zip'),
+   permalink=textNode(actions,'button','🔗 Link','history-link');
+  run.type=code.type=archive.type=permalink.type='button';
   let details=null,detailsError='';
   const loadDetails=async()=>{
    if(details)return details;
@@ -108,17 +151,32 @@ async function openHistory(repo,title){
     details=await GH.selloneRevisionDetails(repo,item.ref,item.path||item.defaultPath||'');
     sizes.textContent='Snapshot sorgenti: '+sizeLabel(details.totalBytes)+
        (details.path?' · HTML: '+sizeLabel(details.bytes):' · nessun HTML eseguibile');
-    if(!details.path){run.disabled=true;run.title='Revisione senza build HTML, sorgenti disponibili'}
+    if(!details.path&&!details.mediaPath){run.disabled=true;run.title='Nessun HTML o media retro eseguibile nel commit'}
     return details;
    }catch(error){detailsError=String(error.message||error);sizes.textContent='Dimensione non disponibile';throw error}
   };
   run.onclick=async()=>{
    run.disabled=true;info.textContent='Verifica del commit e della build storica…';
-   try{const d=await loadDetails();if(!d.path)throw Error('Questa revisione non contiene HTML: usa Codice');
-    openAt(item.ref,d.path,'js');}
-   catch(error){info.textContent=String(error.message||error);run.disabled=!!details&&!details.path}
+   try{const d=await loadDetails();if(d.path)openAt(item.ref,d.path,'js');
+    else if(d.mediaPath)openAt(item.ref,d.mediaPath,'original');
+    else throw Error('Nessuna build eseguibile: apri Codice');}
+   catch(error){info.textContent=String(error.message||error);run.disabled=!!details&&!details.path&&!details.mediaPath}
   };
   code.onclick=()=>openAt(item.ref,'','source');
+  archive.onclick=()=>downloadRepository(repo,item.ref,archive,info);
+  permalink.onclick=async()=>{
+   permalink.disabled=true;
+   try{
+    const d=await loadDetails(),url=new URL(location.href);
+    url.searchParams.set('repo',repo);url.searchParams.set('ref',item.ref);
+    if(d.path){url.searchParams.set('path',d.path);url.searchParams.delete('view')}
+    else if(d.mediaPath){url.searchParams.set('path',d.mediaPath);url.searchParams.set('view','original')}
+    else{url.searchParams.delete('path');url.searchParams.set('view','source')}
+    if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(url.href);info.textContent='Link permanente copiato'}
+    else info.textContent=url.href;
+   }catch(e){info.textContent=String(e.message||e)}
+   finally{permalink.disabled=false}
+  };
   // Fetch only visible-page sizes, at a limited concurrency. Never invent
   // download/archive size: the displayed total is the committed snapshot.
   return loadDetails;
@@ -129,18 +187,10 @@ async function openHistory(repo,title){
   try{
    const page=++currentPage,data=await GH.selloneVersions(repo,page);
    if(session!==historySession)return;
-   if(page===1&&data.files.length){textNode(rows,'h3','Build HTML versionate');data.files.map(render).forEach(check=>{check().catch(()=>{})})}
+   if(page===1&&data.files.length){textNode(rows,'h3','Build HTML versionate');data.files.forEach(render)}
    if(data.revisions.length){
     if(page===1)textNode(rows,'h3','Commit GitHub · più recente prima');
-    const checks=data.revisions.map(render);
-    // Resolve sizes with a concurrency cap of 3; don't block more pagination.
-    (async()=>{
-     const queue=checks.slice();
-     const worker=async()=>{while(queue.length&&session===historySession){
-      const check=queue.shift();try{await check()}catch{}}
-     };
-     await Promise.all([worker(),worker(),worker()]);
-    })();
+    data.revisions.forEach(render); // Avoid one GitHub tree request per listed commit.
    }
    more=data.hasMore;
    next.classList.toggle('hidden',!more);
@@ -155,24 +205,96 @@ async function openHistory(repo,title){
 function enhanceCards(){for(const card of document.querySelectorAll('#grid .project:not([data-history])')){
  const href=card.querySelector('a[href*="repo="]')?.href;if(!href)continue;
  const repo=new URL(href,location.href).searchParams.get('repo');if(!/^[A-Za-z0-9_.-]{1,100}$/.test(repo||''))continue;
- card.dataset.history='1';const btn=textNode(card,'button','Versioni / revisioni','sellone-history-link');
+ card.dataset.history='1';const tools=textNode(card,'div','','sellone-card-extras');
+ const btn=textNode(tools,'button','Versioni','sellone-history-link');
  putIcon(btn,'history');btn.onclick=()=>openHistory(repo,card.querySelector('h3')?.textContent||repo);
+ const zip=textNode(tools,'button','↓ ZIP','sellone-download-link');
+ zip.type='button';zip.title='Scarica progetto completo alla revisione corrente';
+ zip.onclick=()=>downloadRepository(repo,'',zip,$('message'));
 }}
 const grid=$('grid');if(grid){new MutationObserver(enhanceCards).observe(grid,{childList:true});enhanceCards()}
-const btn=document.createElement('button');btn.id='sellone-fullscreen';btn.type='button';btn.setAttribute('aria-label','Schermo intero');btn.innerHTML='<span class="sellone-icon">'+glyphs.expand+'</span><span class="fs-label">Schermo intero</span>';area.append(btn);
-let fallback=false,armed=false,timer=0,pointer='mouse';
+
+const btn=document.createElement('button');
+btn.id='sellone-fullscreen';btn.type='button';
+btn.setAttribute('aria-label','Schermo intero');
+btn.innerHTML='<span class="sellone-icon">'+glyphs.expand+'</span><span class="fs-label">Schermo intero</span>';
+area.append(btn);
+let fallback=false,armed=false,timer=0,pointer='mouse',drag=null,ignoreNextClick=false;
+const POSITION_KEY='sellone-fs-button-position-v1';
 const active=()=>document.fullscreenElement===area||fallback;
+const clamp=(n,a,b)=>Math.min(b,Math.max(a,n));
+function loadPosition(){
+ try{const v=JSON.parse(localStorage.getItem(POSITION_KEY)||'null');
+  return v&&Number.isFinite(v.x)&&Number.isFinite(v.y)?{x:clamp(v.x,0,1),y:clamp(v.y,0,1)}:null;
+ }catch{return null}
+}
+function positionButton(x,y){
+ const rect=area.getBoundingClientRect(),width=btn.offsetWidth||42,height=btn.offsetHeight||42;
+ const left=clamp(x,6,Math.max(6,rect.width-width-6));
+ const top=clamp(y,6,Math.max(6,rect.height-height-6));
+ btn.style.left=left+'px';btn.style.top=top+'px';btn.style.right='auto';btn.style.bottom='auto';
+ return {x:rect.width>width?left/(rect.width-width):0,y:rect.height>height?top/(rect.height-height):0};
+}
+function restorePosition(){
+ if(!active()){btn.style.left='';btn.style.top='';btn.style.right='';btn.style.bottom='';return}
+ const pos=loadPosition();
+ if(pos){const rect=area.getBoundingClientRect();positionButton(pos.x*(rect.width-btn.offsetWidth),pos.y*(rect.height-btn.offsetHeight))}
+ else{const rect=area.getBoundingClientRect();positionButton(rect.width-(btn.offsetWidth||42)-12,12)}
+}
 function clearArm(){armed=false;btn.classList.remove('fs-armed');clearTimeout(timer)}
-function syncFs(){clearArm();const on=active();btn.querySelector('.sellone-icon').innerHTML=on?glyphs.shrink:glyphs.expand;btn.querySelector('.fs-label').textContent=on?'Riduci':'Schermo intero';btn.setAttribute('aria-label',on?'Riduci player':'Schermo intero');btn.setAttribute('aria-pressed',String(on))}
+function syncFs(){
+ clearArm();const on=active();
+ btn.querySelector('.sellone-icon').innerHTML=on?glyphs.shrink:glyphs.expand;
+ btn.querySelector('.fs-label').textContent=on?'Riduci':'Schermo intero';
+ btn.setAttribute('aria-label',on?'Sposta trascinando o clicca per ridurre':'Schermo intero');
+ btn.setAttribute('aria-pressed',String(on));
+ btn.title=on?'Trascina per spostare il pulsante · clic per uscire':'Espandi a schermo intero';
+ restorePosition();
+}
 function setFallback(on){fallback=on;area.classList.toggle('sellone-fs-fallback',on);document.body.classList.toggle('sellone-fs-body',on);syncFs()}
 async function exitFs(){if(document.fullscreenElement===area)try{await document.exitFullscreen()}catch{};if(fallback)setFallback(false);syncFs()}
-btn.addEventListener('pointerdown',e=>{pointer=e.pointerType||'mouse'});
+btn.addEventListener('pointerdown',e=>{
+ pointer=e.pointerType||'mouse';
+ if(!active())return;
+ drag={id:e.pointerId,x:e.clientX,y:e.clientY,box:btn.getBoundingClientRect(),moved:false};
+ btn.setPointerCapture?.(e.pointerId);
+});
+btn.addEventListener('pointermove',e=>{
+ if(!drag||e.pointerId!==drag.id||!active())return;
+ const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
+ if(!drag.moved&&Math.hypot(dx,dy)<7)return;
+ drag.moved=true;
+ const areaRect=area.getBoundingClientRect();
+ positionButton(drag.box.left-areaRect.left+dx,drag.box.top-areaRect.top+dy);
+ e.preventDefault();
+});
+function endDrag(e){
+ if(!drag||e.pointerId!==drag.id)return;
+ if(drag.moved){
+  ignoreNextClick=true;
+  const rect=area.getBoundingClientRect(),x=parseFloat(btn.style.left)||0,y=parseFloat(btn.style.top)||0;
+  const pos={x:rect.width>btn.offsetWidth?x/(rect.width-btn.offsetWidth):0,
+   y:rect.height>btn.offsetHeight?y/(rect.height-btn.offsetHeight):0};
+  try{localStorage.setItem(POSITION_KEY,JSON.stringify(pos))}catch{}
+  clearArm();
+ }
+ drag=null;
+}
+btn.addEventListener('pointerup',endDrag);
+btn.addEventListener('pointercancel',endDrag);
 btn.onclick=async()=>{
- if(!active()){try{if(area.requestFullscreen){await area.requestFullscreen();syncFs();return}}catch{}setFallback(true);return}
- const touch=pointer==='touch'||pointer==='pen'||(matchMedia('(hover:none) and (pointer:coarse)').matches);
- if(touch&&!armed){armed=true;btn.classList.add('fs-armed');btn.querySelector('.fs-label').textContent='Tocca per ridurre';timer=setTimeout(syncFs,2500);return}
+ if(ignoreNextClick){ignoreNextClick=false;return}
+ if(!active()){
+  try{if(area.requestFullscreen){await area.requestFullscreen();syncFs();return}}catch{}
+  setFallback(true);return;
+ }
+ const touch=pointer==='touch'||pointer==='pen'||matchMedia('(hover:none) and (pointer:coarse)').matches;
+ if(touch&&!armed){armed=true;btn.classList.add('fs-armed');
+  btn.querySelector('.fs-label').textContent='Tocca per ridurre';timer=setTimeout(syncFs,2500);return}
  await exitFs();
 };
+window.addEventListener('resize',()=>{if(active()&&!drag)restorePosition()},{passive:true});
 document.addEventListener('fullscreenchange',syncFs);
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&fallback)exitFs()});
+
 })();

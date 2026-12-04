@@ -30,7 +30,8 @@ test("rap uses a stable clean identity and a harmonic guide",()=>{
  const a=renderVocalBus(p,{sampleRate:8000});
  assert.ok(["clean","warm","radio"].includes(a.profile));
  assert.equal(a.guideUsed,true);
- assert.ok(a.identity.base>=100&&a.identity.base<=155);
+ assert.ok(a.identity.base>=72&&a.identity.base<=260);
+ assert.equal(typeof a.personaId,"string");
  assert.deepEqual(a.channels[0],renderVocalBus(p,{sampleRate:8000}).channels[0]);
  assert.ok(Math.abs(a.channels[0].at(-1))<1e-7);
 });
@@ -50,6 +51,7 @@ test("lyric draft and custom lyrics keep their score timing",()=>{
 test("one-shot songs do not loop in the AudioBufferSource graph",()=>{
  const code=fs.readFileSync(new URL("../widget.js",import.meta.url),"utf8");
  const transition=fs.readFileSync(new URL("../transition.js",import.meta.url),"utf8");
- assert.match(code,/continuous=\["loop","loopable"\]\.includes\(plan\.form\)/);
+ assert.match(code,/continuous=state\.repeat/);
+ assert.match(code,/if\(state\.repeat\)/);
  assert.match(transition,/source\.loop=Boolean\(loop\)/);
 });
