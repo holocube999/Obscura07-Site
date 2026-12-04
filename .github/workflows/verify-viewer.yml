@@ -4,6 +4,8 @@ on:
     branches: [main]
     paths:
       - 'viewer/**'
+      - 'assets/embed-bridge.js'
+      - 'tests/embed-bridge*.mjs'
       - 'assets/obscura-webplayer*.js'
       - 'webplayer/**'
       - 'catalog.json'
@@ -15,11 +17,14 @@ on:
       - 'tests/viewer.layout.test.mjs'
       - 'tests/viewer.fullscreen-drag.test.mjs'
       - 'tests/viewer.unbuilt-ports.test.mjs'
+      - 'tests/viewer.private-preview.test.mjs'
       - 'tests/viewer.gamepad-policy.test.mjs'
       - '.github/workflows/verify-viewer.yml'
   pull_request:
     paths:
       - 'viewer/**'
+      - 'assets/embed-bridge.js'
+      - 'tests/embed-bridge*.mjs'
       - 'assets/obscura-webplayer*.js'
       - 'tests/viewer*.test.mjs'
       - '.github/workflows/verify-viewer.yml'
@@ -43,3 +48,10 @@ jobs:
         run: node viewer/tests/github-rate-budget.test.cjs
       - name: Verify playable assets, public deep-links, and proprietary media gate
         run: node --test tests/viewer.test.mjs tests/viewer.smoke.test.mjs tests/viewer.bundler.test.mjs tests/viewer.catalog.test.mjs tests/viewer.layout.test.mjs tests/viewer.fullscreen-drag.test.mjs tests/viewer.unbuilt-ports.test.mjs tests/viewer.gamepad-policy.test.mjs
+
+      - name: Verify the embedded site's History API bridge
+        run: |
+          node --test tests/embed-bridge.test.mjs tests/viewer.private-preview.test.mjs
+          npm install --prefix "$RUNNER_TEMP/viewer-browser" --no-save --no-audit --no-fund playwright@1.65.2
+          "$RUNNER_TEMP/viewer-browser/node_modules/.bin/playwright" install --with-deps chromium --only-shell
+          NODE_PATH="$RUNNER_TEMP/viewer-browser/node_modules" node --test tests/embed-bridge.browser.mjs

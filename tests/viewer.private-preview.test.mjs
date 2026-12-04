@@ -10,4 +10,17 @@ async function fixture({privateRepo=true,auth=true,branch='development-playable'
 test('private preview branch resolves immutable SHA using existing authenticated host',async()=>{const f=await fixture();const r=await f.run();assert.equal(r.ref,preview);assert.equal(r.path,'index.html');assert(f.calls.every(c=>c.auth));});
 test('refuse public repo, missing token and unsafe preview branch',async()=>{for(const options of [{privateRepo:false},{auth:false},{branch:'../main'}]){const f=await fixture(options);await assert.rejects(f.run());assert(!f.calls.some(c=>c.url.includes('/commits/')));}});
 test('normal repos still discover default branch',async()=>{const f=await fixture({privateRepo:false,auth:false,branch:''});assert.equal((await f.run()).ref,main);});
-test('catalog is private, no public media; production bundle has same generic wiring',()=>{const p=JSON.parse(read('catalog.json')).projects.find(x=>x.repo==='JSWarmUp');assert.equal(p.visibility,'private');assert.equal(p.preview_branch,'development-playable');assert.equal(p.published,false);assert.equal(p.url,null);const runtime=read('assets/obscura-webplayer-runtime.js');assert(runtime.includes(code.trim()));assert(runtime.includes(read('viewer/catalog.js').trim()));assert(read('viewer/index.html').includes('obscura-webplayer-runtime.js?v=5'));});
+test('private Warm Up preview uses the runtime loaded by the deployed viewer',()=>{
+ const project=JSON.parse(read('catalog.json')).projects.find(x=>x.repo==='JSWarmUp');
+ assert.equal(project.visibility,'private');
+ assert.equal(project.preview_branch,'development-playable');
+ assert.equal(project.published,false);
+ assert.equal(project.url,null);
+ const scripts=[...read('viewer/index.html').matchAll(/<script\b[^>]*\bsrc="([^"]+)"/g)];
+ const runtimes=scripts.map(match=>new URL(match[1],new URL('../viewer/index.html',import.meta.url)))
+   .filter(url=>url.pathname.endsWith('/assets/obscura-webplayer-runtime.js'));
+ assert.equal(runtimes.length,1);
+ const runtime=readFileSync(runtimes[0],'utf8');
+ assert.ok(runtime.includes(code.trim()));
+ assert.ok(runtime.includes(read('viewer/catalog.js').trim()));
+});
