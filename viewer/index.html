@@ -256,12 +256,9 @@ html.sellone-app-expanded #webplayerPanelToggle{background:#302640;color:#f4eaff
 <div id="playerStatus" role="status" aria-live="polite"></div>
 <div id="authBox" class="hidden">
 <strong>GitHub privato · accesso solo lettura</strong>
-<p>Il token viene usato soltanto per GitHub API, mai inviato al gioco. Salvataggio locale opzionale, cifrato.</p>
+<p>Il token viene usato soltanto per GitHub API e resta esclusivamente nella memoria temporanea della scheda.</p>
 <div class="tools"><input id="gitToken" type="password" autocomplete="off" placeholder="GitHub token (Contents:read)">
-<input id="gitPassword" type="password" autocomplete="off" placeholder="Password locale (min. 12 caratteri)">
-<label><input type="checkbox" id="saveToken"> Salva cifrato</label>
 <button type="button" class="action" id="useGitToken">Usa token</button>
-<button type="button" class="action secondary" id="unlockGitToken">Sblocca</button>
 <button type="button" class="action secondary" id="forgetGitToken">Elimina token</button>
 </div></div>
 </section>
