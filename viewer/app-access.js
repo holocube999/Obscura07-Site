@@ -6,7 +6,6 @@ if((q.get('repo')||'').toLowerCase()==='nullgod-music'){
  window.addEventListener('message',event=>{
   const guest=document.getElementById('playframe');
   if(event.source!==guest?.contentWindow||event.data?.type!=='NULLGOD_FORGET_ACCESS_V1')return;
-  localStorage.removeItem('obscura-nullgod-access-v1');
   window.SelloneGitHub.forget();
   guest.contentWindow?.postMessage({type:'NULLGOD_FORGET_ACCESS_ACK_V1'},'*');
   const notice=document.createElement('div');
@@ -22,16 +21,13 @@ if((q.get('repo')||'').toLowerCase()==='nullgod-music'){
  });
 }
 if(q.get('app')!=='1'||(q.get('repo')||'').toLowerCase()!=='nullgod-music')return;
-const KEY='obscura-nullgod-access-v1',GH=window.SelloneGitHub;
-let saved='';
-try{saved=localStorage.getItem(KEY)||''}catch{}
-if(saved)GH.setToken(saved,'',false).catch(()=>{});
+const GH=window.SelloneGitHub;
 const gate=document.createElement('section');
 gate.id='appAccess';
 gate.innerHTML='<form><div class="accessBrand" role="img" aria-label="[NULL]GOD / Spotifree m u s i c"><div class="accessBrandStudio"><span class="accessBrandCore"><span class="accessBrandBracket">[</span><span class="accessBrandNull">NULL</span><span class="accessBrandBracket">]</span><span class="accessBrandGod">GOD</span></span><span class="accessBrandDivider">/</span><small class="accessBrandMusic">music</small></div><strong class="accessBrandProduct"><span class="accessBrandSpoti">Spoti</span><span class="accessBrandFree">free</span></strong></div><label for="appAccessToken">Token d’accesso</label><input id="appAccessToken" type="password" autocomplete="off" spellcheck="false" required><button type="submit">Entra</button><p role="status" id="appAccessError"></p><small class="accessVersion">v0.5.2</small></form>';
 document.body.append(gate);
-gate.hidden=!!saved;
-if(q.has('accessReset')&&!saved){
+gate.hidden=false;
+if(q.has('accessReset')){
  const notice=document.getElementById('appAccessError');
  notice.textContent='Token cancellato.';
  notice.style.color='#9fd7b0';
@@ -64,7 +60,6 @@ window.addEventListener('sellone:access-error',e=>{
  const status=e.detail?.status;
  // 403 may be rate limiting, never discard a remembered token for this.
  if(status===401||status===404){
-  try{localStorage.removeItem(KEY)}catch{}
   GH.forget();show('Accesso non disponibile. Inserisci un token valido.');
  }else if(status===403||status===429){show(accessMessage(e.detail));setCooldown(e.detail)}
 });
@@ -76,9 +71,6 @@ gate.querySelector('form').addEventListener('submit',async event=>{
  try{
   await GH.setToken(value,'',false);
   await GH.discover('NULLGOD-MUSIC');
-  // Persistence is requested explicitly by the user. This is local storage,
-  // not unextractable encryption; never embed shared credentials into an APK.
-  localStorage.setItem(KEY,value);
   input.value='';gate.hidden=true;document.getElementById('loadLatest').click();
  }catch(e){
   const status=e.status;
