@@ -102,14 +102,7 @@ body{color:#D7D3E6;background-color:#09080D}
     <article class="project-card classified-card"><div class="project-body"><div class="project-meta"><span>FREQUENZA</span><span>◇</span></div><h3>Momento.</h3><div class="project-sub">NESSUNA SCADENZA</div><p>Senza countdown.</p><span class="classified-glyph" aria-hidden="true">· · ◇ · ·</span></div></article>
    </div>
    <p class="archive-note">Nessuna roadmap. Nessun indizio.</p>
-   <aside id="ng-sponsor" class="ng-sponsor" aria-label="Sponsor" hidden>
-  <button type="button" id="ng-sponsor-dismiss" class="ng-sponsor-x" aria-label="Nascondi sponsor">×</button>
-  <span class="ng-sponsor-tag">SPONSORIZZATO · PARTNER DIRETTO</span><h3 id="ng-sponsor-title"></h3>
-  <p id="ng-sponsor-description"></p>
-  <a id="ng-sponsor-url" target="_blank" rel="noopener noreferrer nofollow sponsored">Visita il partner ↗</a>
-  <p><small>Nessun tracker, nessun video automatico. Puoi chiudere subito; questa creatività scomparirà anche automaticamente.</small></p>
-</aside>
-  </div>
+   </div>
  </section>
  <section class="environment-section method-section" id="metodo" aria-labelledby="method-title">
   <div class="chapter-coordinate">03 — DISCIPLINA <span>PROVA PRIMA DI PARLARE</span></div>
@@ -117,7 +110,7 @@ body{color:#D7D3E6;background-color:#09080D}
  </section>
  <section class="environment-section control-section" id="control" aria-labelledby="control-title">
   <div class="chapter-coordinate">04 — SEGNALE <span>NESSUN RUMORE INUTILE</span></div>
-  <div class="environment-inscription control-inscription"><p class="chapter-eyebrow">Frequenze / silenzio operativo</p><h2 id="control-title">Nessun<br><em>rumore.</em></h2><p>Niente di pubblico prima del tempo.</p><p class="sync-label" id="sync-label">● CANALE PUBBLICO · IN ATTESA</p><div class="classified-telemetry" aria-label="Canale pubblico in attesa di annunci"><span class="classified-wave" aria-hidden="true">▁ ▂ ▃ ▂ ▁ &nbsp; ░ ░ ░ &nbsp; ▁ ▃ ▂ ▁</span><small>UN SEGNALE ARRIVA SOLO QUANDO È REALE.</small></div></div>
+  <div class="environment-inscription control-inscription"><p class="chapter-eyebrow">Frequenze / silenzio operativo</p><h2 id="control-title">Nessun<br><em>rumore.</em></h2><p>Niente di pubblico prima del tempo.</p></div>
  </section>
  <section class="environment-section store-section" id="store" aria-labelledby="store-title">
   <div class="chapter-coordinate">05 — DISTRIBUZIONE <span>ACCESSO QUANDO SERVE</span></div>
@@ -578,30 +571,6 @@ window.addEventListener('pointermove',onMove,{passive:true});window.addEventList
 resize();start();
 };
 if(!window.__OBSCURA07_TRACE_STATS__ || window.__OBSCURA07_TRACE_STATS__.mode!=='progressive-path-trace')window.__OBSCURA07_START_CLASSIC__();
-</script><script id="ng-v7-sponsor">
-(() => {
- 'use strict';
- const SPONSORS = Object.freeze([
-  /* Only signed/verified HTTPS direct-sponsor entries. Do not add ad network scripts here.
-     {title:'Partner autorizzato', description:'Messaggio contrattualmente approvato.', url:'https://partner.example/'} */
- ]);
- const panel=document.getElementById('ng-sponsor');
- if(!panel) return;
- const approved=SPONSORS.filter(x => {
-  try {const u=new URL(x.url);return u.protocol==='https:' && !u.username && !u.password && x.title.length<90 && x.description.length<280;}
-  catch {return false;}
- });
- if(!approved.length)return;
- const sponsor=approved[Math.floor(Math.random()*approved.length)];
- document.getElementById('ng-sponsor-title').textContent=sponsor.title;
- document.getElementById('ng-sponsor-description').textContent=sponsor.description;
- const link=document.getElementById('ng-sponsor-url');link.href=sponsor.url;panel.hidden=false;
- let closed=false;
- const dismiss=()=>{if(closed)return;closed=true;panel.hidden=true;link.removeAttribute('href');};
- document.getElementById('ng-sponsor-dismiss').addEventListener('click',dismiss,{once:true});
- // Direct, non-tracking sponsor only. No timed network ad refresh or fake impressions.
- setTimeout(dismiss,20000);
-})();
 </script><script src="assets/embed-bridge.js" defer></script><script src="assets/obscura-webplayer.min.js?v=1" defer></script>
 <div id="siteRadioDock" class="rnr-site-dock" aria-label="Random[null]Radio, sottofondo ambientale">
 <button id="siteRadioToggle" class="rnr-site-toggle" type="button" aria-expanded="false" aria-controls="siteRadioPanel" title="Apri la radio"><span class="site-radio-label">♫ RADIO · PLAY</span></button>
