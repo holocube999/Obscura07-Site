@@ -11,7 +11,6 @@ import {makeKaraokeCues,karaokeAt} from "./karaoke.js";
 import {renderSpeakerPCM} from "./speaker.js";
 import {createStationDirector} from "./station-director.js";
 import {createNativeAnnouncer} from "./native-announcer.js";
-import {fetchVerifiedNews} from "./news-source.js";
 import {createSongLink,shareTargets} from "./share.js";
 import {renderPCM} from "./radio.js";
 const names={xenodrone:"Xeno Drone",vaporwave:"Vaporwave",dreamwave:"Dreamwave",synthwave:"Synthwave",guitar:"Electric Haze",ritual:"Ritual Rhythm",biosphere:"Biosphere",darkambient:"Dark Ambient",pulse:"Pulse",chiptune:"Chiptune",harpsichord:"Clavicembalo",medieval:"Medievale",meditation:"Meditativa",hangdrum:"Hangdrum",metal:"Metal",techno:"Techno",punk:"Punk",glitch:"Glitch",hiphop:"Hip-Hop / Rap"};
@@ -34,7 +33,7 @@ export function mount(root,settings={}){
  '<div class="rnr-field"><label>CONCEPT<select data-param="concept">'+optionMarkup(CONCEPTS,true)+'</select></label><label>LANGUAGE<select data-param="language">'+optionMarkup(Object.keys(LANGUAGE_PACKS).map(s=>[s,s.toUpperCase()]),true)+'</select></label></div>'+
  '<div class="rnr-field rnr-small"><label>DURATION<select data-param="duration"><option value="">Random</option><option value="30">30s</option><option value="60">60s</option><option value="90">90s</option><option value="120">120s</option></select></label>'+
  '<label class="rnr-vox"><input type="checkbox" data-param="withVox"> withVøx <span>voce PCM preregistrata · coro / mostro / autotune</span></label></div>'+
- '<label class="rnr-speaker-row"><input type="checkbox" data-param="speaker"> SPEAKER <span>DJ, spot e chiamate simulate · intermittente</span></label><label class="rnr-dj-voice-row">VOCE SPEAKER<select class="rnr-dj-voice" aria-label="Qualità voce speaker"><option value="system">Sistema · più naturale</option><option value="synth">Sintetica · offline</option></select></label>'+
+ '<label class="rnr-speaker-row"><input type="checkbox" data-param="speaker"> SPEAKER <span>voce ambientale · offline</span></label><label class="rnr-dj-voice-row">VOCE SPEAKER<select class="rnr-dj-voice" aria-label="Qualità voce speaker"><option value="system">Sistema · più naturale</option><option value="synth">Sintetica · offline</option></select></label>'+
  '<label class="rnr-context-label">TEXT INPUT (opzionale: parole proprie o da fonti autorizzate)<button class="rnr-generate-lyrics" type="button" title="Rigenera versi diversi mantenendo la stessa musica" aria-label="Rigenera testo del brano">⟳</button><textarea class="rnr-context" rows="2" maxlength="3200" aria-label="Lessico aggiuntivo offline" placeholder="Incolla brevi parole o appunti propri, non articoli protetti da copyright"></textarea></label>'+
  '<div class="rnr-seed-row"><label>SEED <input class="rnr-seed" spellcheck="false" maxlength="128" placeholder="random seed"></label><button class="rnr-restore" type="button">↻ SEED</button></div>'+
  '<div class="rnr-download"><button class="rnr-mp3" type="button">↓ MP3</button><button class="rnr-wav" type="button">↓ WAV</button><button class="rnr-share" type="button" title="Condividi il brano">↗ SHARE</button><span class="rnr-progress" aria-live="polite">Offline • 22.05 kHz</span></div>'+
@@ -272,11 +271,7 @@ export function mount(root,settings={}){
    const plan=makePlan({seed:entry.seed,lyricsVariant:entry.lyricsVariant,
     lyricsText:entry.lyricsText});
    const audio=await renderAsync(plan);
-   if(state.settings.speaker&&!state.loadingNews&&Date.now()-state.lastNewsFetch>12*60*1000){
-    state.loadingNews=true;state.lastNewsFetch=Date.now();
-    fetchVerifiedNews(stationLanguage()).then(x=>{state.newsCache=x;})
-      .finally(()=>{state.loadingNews=false;});
-   }
+   
    if(version===state.prefetchTicket&&ticket===state.token)
     state.prefetched={entry,plan,audio};
   }catch(e){console.warn("[RNR] Prefetch:",e);}
@@ -287,7 +282,7 @@ export function mount(root,settings={}){
   if(!entry){stop();return;}
   state.prefetched=null;
   const cue=state.station.next(state.plan,entry,{enabled:state.settings.speaker,
-   language:stationLanguage(),verifiedNews:state.newsCache});
+   language:stationLanguage(),verifiedNews:[]});
   if(cue){
    if(state.settings.speakerVoice==="system"&&state.announcer.available){
     const ticket=++state.token;
@@ -447,11 +442,7 @@ export function mount(root,settings={}){
     state.settings.speaker=input.checked;
     state.queue.replaceSelected({speaker:input.checked});
     if(!input.checked&&state.speakerActive&&state.pendingEntry){void skip();}
-    if(input.checked&&state.playing&&!state.loadingNews&&Date.now()-state.lastNewsFetch>12*60*1000){
-     state.loadingNews=true;state.lastNewsFetch=Date.now();
-     fetchVerifiedNews(stationLanguage()).then(x=>{state.newsCache=x;})
-       .finally(()=>{state.loadingNews=false;});
-    }
+    
     return;
    }if(state.settings.seed.startsWith("R1."))state.settings.seed=state.settings.seed.split(".")[1];state.settings[key]=input.type==="checkbox"?input.checked:input.value;
    if(key==="style"&&state.settings.style==="hiphop")state.settings.withVox=true;
