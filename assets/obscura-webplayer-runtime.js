@@ -1880,6 +1880,7 @@ async function loadCatalog(){
   for(const item of data.projects){
    const id=String(item?.id||item?.repo||'');
    if(!item||!validRepo.test(item.repo||'')||!validRepo.test(id)||seen.has(id.toLowerCase()))continue;
+   if(item.visibility==='private'&&initial.toLowerCase()!==id.toLowerCase())continue;
    seen.add(id.toLowerCase());
    all.push({id,repo:item.repo,title:String(item.title||item.repo).slice(0,90),
     description:String(item.description||'').slice(0,250),kind:String(item.kind||''),
