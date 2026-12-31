@@ -375,26 +375,12 @@ function activateToken(value){
  if(token!==value){requestEpoch++;requestCache.clear();verifiedHtmlCache.clear();blockedUntil=0}
  token=value;
 }
-async function setToken(value,password,remember,replaceSaved=false){
+async function setToken(value){
  value=String(value||'').trim();if(value.length<16)throw Error('Token GitHub mancante');
- if(remember){
-  if(String(password).length<12)throw Error('Password locale: almeno 12 caratteri');
-  const salt=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12));
-  const k=await keyFor(password,salt);
-  const payload=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},k,new TextEncoder().encode(value)));
-  localStorage.setItem(STORAGE,JSON.stringify({v:1,salt:b64(salt),iv:b64(iv),payload:b64(payload)}));
- }
- if(replaceSaved&&!remember)localStorage.removeItem(STORAGE);
  activateToken(value);
 }
-async function unlock(password){
- const raw=localStorage.getItem(STORAGE);if(!raw)throw Error('Nessun token cifrato presente');
- const obj=JSON.parse(raw);if(obj.v!==1)throw Error('Archivio token incompatibile');
- const k=await keyFor(password,bytesFromBase64(obj.salt));
- const recovered=new TextDecoder('utf-8',{fatal:true}).decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:bytesFromBase64(obj.iv)},k,bytesFromBase64(obj.payload)));
- activateToken(recovered);
-}
-function forget(){token='';requestEpoch++;requestCache.clear();verifiedHtmlCache.clear();blockedUntil=0;localStorage.removeItem(STORAGE)}
+async function unlock(){throw Error('Il salvataggio del token è disabilitato: inserisci nuovamente il token.');}
+function forget(){token='';requestEpoch++;requestCache.clear();verifiedHtmlCache.clear();blockedUntil=0}
 
 function selloneVersionNumber(value){
  const m=String(value||'').match(/(?:^|[^\da-z])v?(\d+(?:[._-]\d+){1,5})(?=[^\da-z]|$)/i);
@@ -520,7 +506,7 @@ async function selloneDownloadArchive(name,requestedRef='',progress=()=>{}){
  return {blob:zipFile(results),filename:repo.split('/')[1]+'-'+commit.sha.slice(0,12)+'.zip',
   ref:commit.sha,files:blobs.length,bytes:bytesTotal};
 }
-window.SelloneGitHub=Object.freeze({selloneVersions,selloneRevisionDetails,selloneHistoricalPath,selloneDownloadArchive,normalizeRepo,head,discover,load,discoverMedia,loadMedia,loadBios,discoverFiles,loadText,setToken,unlock,forget,hasToken:()=>!!token,hasSavedToken:()=>!!localStorage.getItem(STORAGE)});
+window.SelloneGitHub=Object.freeze({selloneVersions,selloneRevisionDetails,selloneHistoricalPath,selloneDownloadArchive,normalizeRepo,head,discover,load,discoverMedia,loadMedia,loadBios,discoverFiles,loadText,setToken,unlock,forget,hasToken:()=>!!token,hasSavedToken:()=>false});
 })();
 ;
 /* web-bundler.js */
@@ -1394,7 +1380,6 @@ if((q.get('repo')||'').toLowerCase()==='nullgod-music'){
  window.addEventListener('message',event=>{
   const guest=document.getElementById('playframe');
   if(event.source!==guest?.contentWindow||event.data?.type!=='NULLGOD_FORGET_ACCESS_V1')return;
-  localStorage.removeItem('obscura-nullgod-access-v1');
   window.SelloneGitHub.forget();
   guest.contentWindow?.postMessage({type:'NULLGOD_FORGET_ACCESS_ACK_V1'},'*');
   const notice=document.createElement('div');
@@ -1410,16 +1395,13 @@ if((q.get('repo')||'').toLowerCase()==='nullgod-music'){
  });
 }
 if(q.get('app')!=='1'||(q.get('repo')||'').toLowerCase()!=='nullgod-music')return;
-const KEY='obscura-nullgod-access-v1',GH=window.SelloneGitHub;
-let saved='';
-try{saved=localStorage.getItem(KEY)||''}catch{}
-if(saved)GH.setToken(saved,'',false).catch(()=>{});
+const GH=window.SelloneGitHub;
 const gate=document.createElement('section');
 gate.id='appAccess';
 gate.innerHTML='<form><div class="accessBrand" role="img" aria-label="[NULL]GOD / Spotifree m u s i c"><div class="accessBrandStudio"><span class="accessBrandCore"><span class="accessBrandBracket">[</span><span class="accessBrandNull">NULL</span><span class="accessBrandBracket">]</span><span class="accessBrandGod">GOD</span></span><span class="accessBrandDivider">/</span><small class="accessBrandMusic">music</small></div><strong class="accessBrandProduct"><span class="accessBrandSpoti">Spoti</span><span class="accessBrandFree">free</span></strong></div><label for="appAccessToken">Token d’accesso</label><input id="appAccessToken" type="password" autocomplete="off" spellcheck="false" required><button type="submit">Entra</button><p role="status" id="appAccessError"></p><small class="accessVersion">v0.5.2</small></form>';
 document.body.append(gate);
-gate.hidden=!!saved;
-if(q.has('accessReset')&&!saved){
+gate.hidden=false;
+if(q.has('accessReset')){
  const notice=document.getElementById('appAccessError');
  notice.textContent='Token cancellato.';
  notice.style.color='#9fd7b0';
@@ -1452,7 +1434,6 @@ window.addEventListener('sellone:access-error',e=>{
  const status=e.detail?.status;
  // 403 may be rate limiting, never discard a remembered token for this.
  if(status===401||status===404){
-  try{localStorage.removeItem(KEY)}catch{}
   GH.forget();show('Accesso non disponibile. Inserisci un token valido.');
  }else if(status===403||status===429){show(accessMessage(e.detail));setCooldown(e.detail)}
 });
@@ -1464,9 +1445,6 @@ gate.querySelector('form').addEventListener('submit',async event=>{
  try{
   await GH.setToken(value,'',false);
   await GH.discover('NULLGOD-MUSIC');
-  // Persistence is requested explicitly by the user. This is local storage,
-  // not unextractable encryption; never embed shared credentials into an APK.
-  localStorage.setItem(KEY,value);
   input.value='';gate.hidden=true;document.getElementById('loadLatest').click();
  }catch(e){
   const status=e.status;
@@ -1869,9 +1847,7 @@ function showDetail(repo,explicit=null){
  emptyFrame();showFrame();updateSync();
  if((dedicatedApp||item.visibility==='private')&&!GH.hasToken()){
   $('authBox').classList.remove('hidden');
-  $('playerStatus').textContent=GH.hasSavedToken()?
-   'Accesso riservato. Inserisci la password locale e premi Sblocca.':
-   'Accesso riservato. Inserisci un token GitHub di sola lettura autorizzato per '+item.repo+'.';
+  $('playerStatus').textContent='Accesso riservato. Inserisci un token GitHub di sola lettura autorizzato per '+item.repo+'.';
   return;
  }
  if(view==='source')githubSource();
@@ -1935,14 +1911,10 @@ $('bootRetro').onclick=()=>boot();
 $('stopRetro').onclick=async()=>{await Retro.stop();$('originalStage').replaceChildren();syncReady.original=false;updateSync();showStatus('Emulatore fermato; supporti temporanei eliminati.')};
 $('useGitToken').onclick=async()=>{
  try{
-  await GH.setToken($('gitToken').value,$('gitPassword').value,$('saveToken').checked,true);
-  $('gitToken').value='';$('gitPassword').value='';$('authBox').classList.add('hidden');
+  await GH.setToken($('gitToken').value);
+  $('gitToken').value='';$('authBox').classList.add('hidden');
   await resumeAfterAuthorization();
  }catch(e){handleError(e)}
-};
-$('unlockGitToken').onclick=async()=>{
- try{await GH.unlock($('gitPassword').value);$('gitPassword').value='';$('authBox').classList.add('hidden');await resumeAfterAuthorization()}
- catch(e){handleError(e)}
 };
 for(const b of $('viewModes').querySelectorAll('[data-view]'))b.onclick=()=>selectView(b.dataset.view);
 $('openSource').onclick=()=>githubSource(false);
