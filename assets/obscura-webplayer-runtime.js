@@ -1845,7 +1845,7 @@ function showDetail(repo,explicit=null){
  presentMode(explicit?.mode==='source'?'source':explicit?.mode==='js'?'js':explicit?.mode==='original'?'original':lacksStandalone(item)?'source':item.viewer_type==='amiga_media'?'original':
   (item.viewer_type==='archive'||(item.viewer_type==='native'&&item.repo!=='PocketJS-NativeServer'))?'source':'js');
  emptyFrame();showFrame();updateSync();
- if(!GH.hasToken()){
+ if((dedicatedApp||item.visibility==='private')&&!GH.hasToken()){
   $('authBox').classList.remove('hidden');
   $('playerStatus').textContent='Accesso riservato. Inserisci un token GitHub di sola lettura autorizzato per '+item.repo+'.';
   return;
