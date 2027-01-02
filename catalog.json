@@ -14,7 +14,8 @@
       "url": null,
       "advanced_url": null,
       "viewer_type": "web_js",
-      "category": "games"
+      "category": "games",
+      "visibility": "private"
     },
     {
       "id": "PocketJS-NativeServer",
@@ -26,7 +27,8 @@
       "url": null,
       "advanced_url": null,
       "viewer_type": "native",
-      "category": "systems"
+      "category": "systems",
+      "visibility": "private"
     },
     {
       "id": "death-mask-enhanced",
@@ -38,7 +40,8 @@
       "url": null,
       "advanced_url": null,
       "viewer_type": "web_js",
-      "category": "games"
+      "category": "games",
+      "visibility": "private"
     },
     {
       "id": "holo-crm",
@@ -50,7 +53,8 @@
       "url": null,
       "advanced_url": null,
       "viewer_type": "web_js",
-      "category": "tools"
+      "category": "tools",
+      "visibility": "private"
     },
     {
       "id": "deathmask",
@@ -62,7 +66,8 @@
       "url": null,
       "advanced_url": null,
       "viewer_type": "web_js",
-      "category": "games"
+      "category": "games",
+      "visibility": "private"
     },
     {
       "id": "reverse-eng",
@@ -74,7 +79,8 @@
       "url": null,
       "advanced_url": null,
       "viewer_type": "archive",
-      "category": "research"
+      "category": "research",
+      "visibility": "private"
     },
     {
       "id": "synd",
@@ -86,7 +92,8 @@
       "url": null,
       "advanced_url": null,
       "viewer_type": "web_js",
-      "category": "games"
+      "category": "games",
+      "visibility": "private"
     },
     {
       "id": "rhunter",
@@ -98,7 +105,8 @@
       "url": null,
       "advanced_url": null,
       "viewer_type": "amiga_media",
-      "category": "research"
+      "category": "research",
+      "visibility": "private"
     },
     {
       "id": "streamchat",
@@ -110,7 +118,8 @@
       "url": null,
       "advanced_url": null,
       "viewer_type": "web_js",
-      "category": "communication"
+      "category": "communication",
+      "visibility": "private"
     },
     {
       "id": "64zr",
@@ -122,7 +131,8 @@
       "url": null,
       "advanced_url": null,
       "viewer_type": "web_js",
-      "category": "games"
+      "category": "games",
+      "visibility": "private"
     },
     {
       "id": "vroom",
@@ -134,7 +144,8 @@
       "url": null,
       "advanced_url": null,
       "viewer_type": "web_js",
-      "category": "communication"
+      "category": "communication",
+      "visibility": "private"
     },
     {
       "id": "dmpack-registry",
@@ -146,7 +157,8 @@
       "url": null,
       "advanced_url": null,
       "viewer_type": "archive",
-      "category": "research"
+      "category": "research",
+      "visibility": "private"
     },
     {
       "id": "deathmask-cold-archive",
@@ -158,7 +170,8 @@
       "url": null,
       "advanced_url": null,
       "viewer_type": "archive",
-      "category": "research"
+      "category": "research",
+      "visibility": "private"
     },
     {
       "id": "ghostchat-p2p",
@@ -170,7 +183,8 @@
       "url": null,
       "advanced_url": null,
       "viewer_type": "web_js",
-      "category": "communication"
+      "category": "communication",
+      "visibility": "private"
     },
     {
       "id": "JSDoctor-MadDoctor",
@@ -183,7 +197,8 @@
       "advanced_url": null,
       "viewer_type": "web_js",
       "origin_system": "c64",
-      "category": "games"
+      "category": "games",
+      "visibility": "private"
     },
     {
       "id": "RoboCop3-JS",
@@ -197,7 +212,8 @@
       "viewer_type": "web_js",
       "origin_system": "amiga",
       "category": "games",
-      "runtime_status": "media_required"
+      "runtime_status": "media_required",
+      "visibility": "private"
     },
     {
       "id": "ARMigaOs",
@@ -209,7 +225,8 @@
       "url": null,
       "advanced_url": null,
       "viewer_type": "amiga_media",
-      "category": "retro"
+      "category": "retro",
+      "visibility": "private"
     },
     {
       "id": "NG-REForge",
@@ -221,7 +238,8 @@
       "url": null,
       "advanced_url": null,
       "viewer_type": "native",
-      "category": "tools"
+      "category": "tools",
+      "visibility": "private"
     },
     {
       "id": "JSSkool",
@@ -235,7 +253,8 @@
       "viewer_type": "web_js",
       "category": "games",
       "origin_system": "c64",
-      "runtime_status": "no_browser_build"
+      "runtime_status": "no_browser_build",
+      "visibility": "private"
     },
     {
       "id": "JSWho2",
@@ -249,7 +268,8 @@
       "viewer_type": "web_js",
       "category": "games",
       "origin_system": "c64",
-      "runtime_status": "no_browser_build"
+      "runtime_status": "no_browser_build",
+      "visibility": "private"
     },
     {
       "id": "JSWorld",
@@ -263,7 +283,8 @@
       "viewer_type": "web_js",
       "category": "games",
       "origin_system": "amiga",
-      "runtime_status": "no_browser_build"
+      "runtime_status": "no_browser_build",
+      "visibility": "private"
     },
     {
       "id": "JSFears",
@@ -277,7 +298,8 @@
       "viewer_type": "web_js",
       "category": "games",
       "origin_system": "amiga",
-      "runtime_status": "no_browser_build"
+      "runtime_status": "no_browser_build",
+      "visibility": "private"
     },
     {
       "id": "JSGloom",
@@ -290,7 +312,8 @@
       "advanced_url": null,
       "viewer_type": "web_js",
       "origin_system": "amiga",
-      "category": "games"
+      "category": "games",
+      "visibility": "private"
     },
     {
       "id": "JSQuest",
@@ -302,7 +325,8 @@
       "url": null,
       "advanced_url": null,
       "viewer_type": "web_js",
-      "category": "games"
+      "category": "games",
+      "visibility": "private"
     },
     {
       "id": "JSHunter",
@@ -316,7 +340,8 @@
       "viewer_type": "web_js",
       "origin_system": "amiga",
       "category": "games",
-      "runtime_status": "no_browser_build"
+      "runtime_status": "no_browser_build",
+      "visibility": "private"
     },
     {
       "id": "JSDesert",
@@ -330,7 +355,8 @@
       "viewer_type": "web_js",
       "category": "games",
       "origin_system": "amiga",
-      "runtime_status": "no_browser_build"
+      "runtime_status": "no_browser_build",
+      "visibility": "private"
     },
     {
       "id": "JSWarmUp",
@@ -359,7 +385,8 @@
       "viewer_type": "web_js",
       "category": "games",
       "origin_system": "c64",
-      "runtime_status": "no_browser_build"
+      "runtime_status": "no_browser_build",
+      "visibility": "private"
     },
     {
       "id": "JSBrewBiz",
@@ -373,7 +400,8 @@
       "viewer_type": "web_js",
       "origin_system": "c64",
       "category": "games",
-      "runtime_status": "media_required"
+      "runtime_status": "media_required",
+      "visibility": "private"
     },
     {
       "id": "JSLeader",
@@ -387,7 +415,8 @@
       "viewer_type": "web_js",
       "category": "games",
       "origin_system": "amiga",
-      "runtime_status": "no_browser_build"
+      "runtime_status": "no_browser_build",
+      "visibility": "private"
     },
     {
       "id": "JSWonder",
@@ -401,7 +430,8 @@
       "viewer_type": "web_js",
       "category": "games",
       "origin_system": "amiga",
-      "runtime_status": "no_browser_build"
+      "runtime_status": "no_browser_build",
+      "visibility": "private"
     },
     {
       "id": "JSTerror2",
@@ -415,7 +445,8 @@
       "viewer_type": "web_js",
       "category": "games",
       "origin_system": "amiga",
-      "runtime_status": "no_browser_build"
+      "runtime_status": "no_browser_build",
+      "visibility": "private"
     },
     {
       "id": "JSTopCat",
@@ -429,7 +460,8 @@
       "viewer_type": "web_js",
       "category": "games",
       "origin_system": "amiga",
-      "runtime_status": "no_browser_build"
+      "runtime_status": "no_browser_build",
+      "visibility": "private"
     },
     {
       "id": "ARMigaFW",
@@ -441,7 +473,8 @@
       "url": null,
       "advanced_url": null,
       "viewer_type": "amiga_media",
-      "category": "retro"
+      "category": "retro",
+      "visibility": "private"
     },
     {
       "id": "DeathMask-Gloom-Amiga",
@@ -455,7 +488,8 @@
       "viewer_type": "amiga_media",
       "origin_system": "amiga",
       "category": "games",
-      "release_path": "viewer/deathmask/"
+      "release_path": "viewer/deathmask/",
+      "visibility": "private"
     },
     {
       "id": "Obscura07-Site",
@@ -479,7 +513,8 @@
       "url": null,
       "advanced_url": null,
       "viewer_type": "web_js",
-      "category": "games"
+      "category": "games",
+      "visibility": "private"
     },
     {
       "id": "RandomNullRadio",
