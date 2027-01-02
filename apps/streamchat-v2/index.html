@@ -331,377 +331,6 @@ html[data-theme="white"] .primary,html[data-theme="white"] .send{color:#fff}html
 <div id="gamepadCursor" class="gamepadCursor" aria-hidden="true"></div>
 <div id="capturePreviewModal" class="capturePreviewModal hidden" role="dialog" aria-modal="true" aria-label="Capture preview"><div class="capturePreviewCard"><button id="capturePreviewClose" class="capturePreviewClose" type="button" aria-label="Close">×</button><img id="capturePreviewImg" class="capturePreviewImg" alt="Capture preview" draggable="false"><div id="capturePreviewCaption" class="capturePreviewCaption"></div></div></div>
 <script>
-/* StreamChat transport and input validation. */
-(function (root, factory) {
-  const api = factory();
-  if (typeof module === 'object' && module.exports) module.exports = api;
-  else root.StreamChatSafety = api;
-})(globalThis, function () {
-  'use strict';
-  const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
-  const number = v => typeof v === 'number' && Number.isFinite(v);
-  function control(cmd, val) {
-    if (['toggle', 'prev', 'next', 'reset'].includes(cmd)) return { cmd };
-    if (cmd === 'seek' && number(val) && val >= 0) return { cmd, val: Math.min(val, 864000) };
-    if (cmd === 'zoom' && number(val)) return { cmd, val: clamp(val, .5, 5) };
-    if (cmd === 'zoomBy' && number(val) && val > 0) return { cmd, val: clamp(val, .2, 5) };
-    if (cmd === 'pan' && val && number(val.x) && number(val.y))
-      return { cmd, val: { x: clamp(val.x, -1.5, 1.5), y: clamp(val.y, -1.5, 1.5) } };
-    return null;
-  }
-  function state(o) {
-    if (!o || !['none', 'image', 'video'].includes(o.mode)) return null;
-    const n = (v, lo, hi, fallback = lo) => number(v) ? clamp(v, lo, hi) : fallback;
-    const text = v => typeof v === 'string' ? v.slice(0, 128) : '';
-    const count = Math.floor(n(o.count, 0, 500));
-    const duration = n(o.duration, 0, 864000);
-    return { ...o, mode: o.mode, count, index: count ? Math.floor(n(o.index, 0, count - 1)) : -1,
-      mediaName: text(o.mediaName), prevMediaName: text(o.prevMediaName), nextMediaName: text(o.nextMediaName),
-      duration, current: n(o.current, 0, duration), playing: o.playing === true,
-      zoom: n(o.zoom, .5, 5, 1), panX: n(o.panX, -1.5, 1.5, 0), panY: n(o.panY, -1.5, 1.5, 0),
-      rating: Math.floor(n(o.rating, 0, 5)) };
-  }
-  function createSender(encrypt, current) {
-    const queues = new WeakMap();
-    const replaceable = new Set(['state', 'pointer', 'sharedSpace1', 'presence', 'ping']);
-    return function enqueue(conn, payload) {
-      if (!conn || !conn.open || !payload || typeof payload.t !== 'string') return Promise.resolve(false);
-      let q = queues.get(conn);
-      if (!q) { q = { busy: false, items: [] }; queues.set(conn, q); }
-      return new Promise(resolve => {
-        if (replaceable.has(payload.t)) {
-          const i = q.items.findIndex(x => x.payload.t === payload.t);
-          if (i >= 0) { q.items[i].resolve(false); q.items.splice(i, 1); }
-        }
-        if (q.items.length >= 128) { resolve(false); return; }
-        q.items.push({ payload, resolve });
-        if (q.busy) return;
-        q.busy = true;
-        (async () => {
-          while (q.items.length) {
-            const item = q.items.shift();
-            try {
-              if (!conn.open || current() !== conn) { item.resolve(false); continue; }
-              const encrypted = await encrypt(item.payload);
-              if (!conn.open || current() !== conn) { item.resolve(false); continue; }
-              conn.send(encrypted); item.resolve(true);
-            } catch { item.resolve(false); }
-          }
-          q.busy = false;
-        })();
-      });
-    };
-  }
-  return { control, state, createSender };
-});
-
-/* Same-origin transport discovery with bounded failure and cached credentials. */
-(function (root, factory) {
-  const api = factory();
-  if (typeof module === 'object' && module.exports) module.exports = api;
-  else root.StreamChatTransport = api;
-})(globalThis, function () {
-  'use strict';
-  const STUN = [
-    { urls: 'stun:stun.cloudflare.com:3478' },
-    { urls: 'stun:stun.l.google.com:19302' }
-  ];
-  const CONFIG_NAME = '.well-known/streamchat-transport.json';
-
-  function cleanIce(list) {
-    if (!Array.isArray(list)) return [];
-    return list.slice(0, 12).flatMap(entry => {
-      if (!entry || typeof entry !== 'object') return [];
-      const urls = (Array.isArray(entry.urls) ? entry.urls : [entry.urls])
-        .filter(x => typeof x === 'string' &&
-          /^(stun|stuns|turn|turns):[^\s]{1,250}$/i.test(x)).slice(0, 8);
-      if (!urls.length) return [];
-      const out = { urls };
-      if (typeof entry.username === 'string' && entry.username.length <= 256) out.username = entry.username;
-      if (typeof entry.credential === 'string' && entry.credential.length <= 512) out.credential = entry.credential;
-      return [out];
-    });
-  }
-
-  // Kept for direct-profile callers and tests. The configured list itself must
-  // retain TURN entries so the delayed relay profile can actually work.
-  function directIceServers(list) {
-    return cleanIce(list).flatMap(entry => {
-      const urls = entry.urls.filter(url => /^stuns?:/i.test(url));
-      return urls.length ? [{ urls }] : [];
-    });
-  }
-
-  function routes(config, loc) {
-    const out = [];
-    if (config?.local) out.push({ name: 'local', options: {
-      host: loc.hostname, port: Number(loc.port || (loc.protocol === 'https:' ? 443 : 80)),
-      secure: loc.protocol === 'https:', path: '/streamchat-peer'
-    } });
-    if (config?.allowPublicSignaling !== false && (!config?.local || config.allowPublicSignaling)) out.push({ name: 'public', options: {
-      host: '0.peerjs.com', port: 443, secure: true, path: '/'
-    } });
-    return out;
-  }
-
-  function configUrls() {
-    const urls = [];
-    try {
-      const explicit = typeof document !== 'undefined' &&
-        document.querySelector('meta[name="streamchat-transport-config"]')?.content;
-      if (explicit) urls.push(new URL(explicit, document.baseURI).href);
-    } catch {}
-    try {
-      const ref = typeof document !== 'undefined' ? document.referrer : '';
-      if (ref) {
-        const base = new URL(ref);
-        urls.push(new URL(CONFIG_NAME, base.origin + base.pathname.replace(/[^/]*$/, '')).href);
-        urls.push(new URL('/' + CONFIG_NAME, base.origin).href);
-      }
-    } catch {}
-    try {
-      if (typeof location !== 'undefined' && /^https?:$/i.test(location.protocol)) {
-        urls.push(new URL(CONFIG_NAME, location.href).href);
-        urls.push(new URL('/' + CONFIG_NAME, location.origin).href);
-      }
-    } catch {}
-    return [...new Set(urls)];
-  }
-
-  function createLoader(fetcher, clock = Date.now, privateOnly = false) {
-    let cached = null, until = 0, pending = null;
-    return async function load() {
-      if (cached && clock() < until) return cached;
-      if (pending) return pending;
-      pending = (async () => {
-        await Promise.resolve();
-        let timer, controller;
-        try {
-          controller = new AbortController();
-          timer = setTimeout(() => controller.abort(), 1800);
-          let response = null, lastError = null;
-          for (const url of configUrls()) {
-            try {
-              const r = await fetcher(url, {
-                signal: controller.signal, credentials: 'same-origin', cache: 'no-store',
-                referrerPolicy: 'no-referrer'
-              });
-              if (r.ok) { response = r; break; }
-              lastError = Error('HTTP ' + r.status);
-            } catch (e) { lastError = e; }
-          }
-          if (!response) throw lastError || Error('Transport config unavailable');
-          const data = await response.json();
-          if (data.app !== 'streamchat-transport-v1') throw Error('Unexpected config');
-          const iceServers = cleanIce(data.iceServers);
-          cached = { local: true, allowPublicSignaling: data.allowPublicSignaling === true,
-            expiresAt: Number(data.expiresAt) || 0,
-            iceServers: data.privateOnly ? iceServers : [...STUN, ...iceServers] };
-          const expiry = Number(data.expiresAt) || 0;
-          until = Math.max(clock() + 1000,
-            Math.min(clock() + 300000, expiry ? expiry - 60000 : clock() + 300000));
-        } catch {
-          cached = { local: false, allowPublicSignaling: !privateOnly,
-            expiresAt: 0, iceServers: privateOnly ? [] : [...STUN] };
-          until = clock() + 30000;
-        } finally { clearTimeout(timer); pending = null; }
-        return cached;
-      })();
-      return pending;
-    };
-  }
-
-  return { cleanIce, directIceServers, routes, createLoader };
-});
-
-/* StreamChat signaling route selection. Media and data remain WebRTC connections. */
-(function (root, factory) {
-  const api = factory();
-  if (typeof module === 'object' && module.exports) module.exports = api;
-  else root.StreamChatRoutes = api;
-})(globalThis, function () {
-  'use strict';
-  class Events {
-    constructor() { this.listeners = new Map(); }
-    on(name, fn) {
-      if (!this.listeners.has(name)) this.listeners.set(name, []);
-      this.listeners.get(name).push(fn); return this;
-    }
-    emit(name, ...args) {
-      for (const fn of this.listeners.get(name) || []) {
-        try { fn(...args); } catch (e) { console.warn('Route event', e); }
-      }
-    }
-  }
-  function wrap(raw, route) {
-    return new Proxy(raw, {
-      get(target, prop) {
-        if (prop === 'peer') return target.peer + '~' + route;
-        const value = Reflect.get(target, prop, target);
-        return typeof value === 'function' ? value.bind(target) : value;
-      }
-    });
-  }
-  function split(id) {
-    const p = String(id).lastIndexOf('~');
-    return p < 0 ? { id, route: null } : { id: id.slice(0, p), route: id.slice(p + 1) };
-  }
-  class RoutedPeer extends Events {
-    constructor(Peer, id, routes, options, timing = {}) {
-      super();
-      this.Peer = Peer; this.id = id; this.routes = routes; this.options = options;
-      this.entries = []; this.destroyed = false; this.wasOpen = false; this.preferred = null;
-      this.delay = timing.delay || 4500; this.wait = timing.wait || 2500;
-      this.retry = timing.retry || 8000; this.timers = new Set(); this.pending = new Set();
-      queueMicrotask(() => { if (!this.destroyed) routes.forEach(r => this.boot(r)); });
-    }
-    later(fn, ms) {
-      const t = setTimeout(() => { this.timers.delete(t); if (!this.destroyed) fn(); }, ms);
-      this.timers.add(t); return t;
-    }
-    cancel(t) { clearTimeout(t); this.timers.delete(t); }
-    get disconnected() { return !this.entries.some(e => e.ready); }
-    boot(route) {
-      if (this.destroyed) return;
-      let raw;
-      try { raw = new this.Peer(this.id, { ...this.options, ...route.options }); }
-      catch { this.later(() => this.boot(route), this.retry); return; }
-      const e = { route, raw, ready: false, retrying: false };
-      this.entries.push(e);
-      const lost = () => {
-        e.ready = false;
-        if (this.wasOpen && this.disconnected) { this.wasOpen = false; this.emit('disconnected'); }
-        if (e.retrying || this.destroyed) return;
-        e.retrying = true;
-        this.later(() => {
-          e.retrying = false;
-          if (e.ready) return;
-          if (raw.destroyed) {
-            this.entries = this.entries.filter(x => x !== e); this.boot(route);
-          } else {
-            try { raw.reconnect(); } catch { try { raw.destroy(); } catch {} }
-            this.later(() => { if (!e.ready) lost(); }, this.retry);
-          }
-        }, this.retry);
-      };
-      raw.on('open', () => {
-        if (this.destroyed) return;
-        e.ready = true;
-        if (!this.wasOpen) { this.wasOpen = true; this.emit('open', this.id); }
-      });
-      raw.on('connection', c => this.emit('connection', wrap(c, route.name)));
-      raw.on('call', c => this.emit('call', wrap(c, route.name)));
-      raw.on('disconnected', lost); raw.on('close', lost);
-      raw.on('error', error => {
-        if (error?.type === 'peer-unavailable') return;
-        if (!e.ready || raw.destroyed || raw.disconnected) lost();
-      });
-    }
-    reconnect() {
-      for (const e of this.entries) if (!e.ready && !e.raw.destroyed) {
-        try { e.raw.reconnect(); } catch {}
-      }
-    }
-    ordered() {
-      const list = [...this.entries];
-      if (this.preferred && Date.now() - this.preferredAt < 60000)
-        list.sort((a, b) => Number(b.route.name === this.preferred) - Number(a.route.name === this.preferred));
-      return list;
-    }
-    connect(target, options) {
-      const peer = this, dest = split(target), out = new Events();
-      let raw = null, timer = null, closed = false, opened = false, index = 0, started = Date.now();
-      const finish = () => {
-        if (closed) return;
-        closed = true; peer.cancel(timer); peer.pending.delete(out);
-        try { raw?.close(); } catch {}
-        out.emit('close');
-      };
-      Object.defineProperties(out, {
-        peer: { get: () => raw && opened ? raw.peer + '~' + out.route : target },
-        open: { get: () => !!(opened && !closed && raw?.open) },
-        dataChannel: { get: () => raw?.dataChannel },
-        peerConnection: { get: () => raw?.peerConnection }
-      });
-      out.send = data => { if (!out.open) throw Error('Connection closed'); return raw.send(data); };
-      out.close = finish;
-      this.pending.add(out);
-      const attempt = () => {
-        if (closed || peer.destroyed) return finish();
-        const all = peer.ordered().filter(e => !dest.route || e.route.name === dest.route);
-        if (!all.some(e => e.ready) && Date.now() - started < peer.wait) {
-          timer = peer.later(attempt, 200); return;
-        }
-        const e = all.filter(x => x.ready)[index++];
-        if (!e) return finish();
-        let candidate;
-        try { candidate = e.raw.connect(dest.id, options); } catch { return attempt(); }
-        raw = candidate;
-        const fail = () => {
-          if (closed || raw !== candidate) return;
-          if (opened) return finish();
-          peer.cancel(timer); raw = null;
-          try { candidate.close(); } catch {}
-          attempt();
-        };
-        const onOpen = () => {
-          if (closed || raw !== candidate || opened) return;
-          peer.cancel(timer); opened = true; out.route = e.route.name;
-          peer.preferred = e.route.name; peer.preferredAt = Date.now(); peer.pending.delete(out); out.emit('open');
-        };
-        candidate.on('open', onOpen);
-        candidate.on('data', data => { if (!closed && raw === candidate) out.emit('data', data); });
-        candidate.on('close', fail); candidate.on('error', fail);
-        timer = peer.later(fail, peer.delay);
-        if (candidate.open) onOpen();
-      };
-      queueMicrotask(attempt);
-      return out;
-    }
-    call(target, stream, options) {
-      const dest = split(target);
-      const e = this.ordered().find(x => x.ready && (!dest.route || x.route.name === dest.route));
-      if (!e) throw Error('Signaling route unavailable');
-      const call = e.raw.call(dest.id, stream, options);
-      return call ? wrap(call, e.route.name) : null;
-    }
-    destroy() {
-      if (this.destroyed) return;
-      this.destroyed = true;
-      for (const p of [...this.pending]) p.close();
-      for (const t of this.timers) clearTimeout(t);
-      this.timers.clear();
-      for (const e of this.entries) { try { e.raw.destroy(); } catch {} }
-      this.entries = [];
-    }
-  }
-  return { RoutedPeer, split };
-});
-
-/* Resolve a shareable application URL without using an embedded document URL. */
-(function (root, factory) {
-  const api = factory();
-  if (typeof module === 'object' && module.exports) module.exports = api;
-  else root.StreamChatInviteUrl = api;
-})(globalThis, function () {
-  'use strict';
-  function valid(value) {
-    if (typeof value !== 'string' || !value.trim()) return null;
-    try {
-      const u = new URL(value.trim());
-      const local = ['localhost', '127.0.0.1', '[::1]'].includes(u.hostname);
-      if (!(u.protocol === 'https:' || (u.protocol === 'http:' && local))) return null;
-      if (u.username || u.password || u.hostname.toLowerCase() === 'github.com') return null;
-      u.hash = '';
-      return u.href;
-    } catch { return null; }
-  }
-  function resolve(locationHref, configured) {
-    return valid(configured) || valid(locationHref);
-  }
-  return { valid, resolve };
-});
-
 /* Embedded qrcode-generator (MIT) for offline QR invite generation. */
 //---------------------------------------------------------------------
 //
@@ -2408,7 +2037,973 @@ var qrcode = function() {
       } else {
         switch (c) {
         case ' ' : return 36;
-        case '
+        case '$' : return 37;
+        case '%' : return 38;
+        case '*' : return 39;
+        case '+' : return 40;
+        case '-' : return 41;
+        case '.' : return 42;
+        case '/' : return 43;
+        case ':' : return 44;
+        default :
+          throw 'illegal char :' + c;
+        }
+      }
+    };
+
+    return _this;
+  };
+
+  //---------------------------------------------------------------------
+  // qr8BitByte
+  //---------------------------------------------------------------------
+
+  var qr8BitByte = function(data) {
+
+    var _mode = QRMode.MODE_8BIT_BYTE;
+    var _data = data;
+    var _bytes = qrcode.stringToBytes(data);
+
+    var _this = {};
+
+    _this.getMode = function() {
+      return _mode;
+    };
+
+    _this.getLength = function(buffer) {
+      return _bytes.length;
+    };
+
+    _this.write = function(buffer) {
+      for (var i = 0; i < _bytes.length; i += 1) {
+        buffer.put(_bytes[i], 8);
+      }
+    };
+
+    return _this;
+  };
+
+  //---------------------------------------------------------------------
+  // qrKanji
+  //---------------------------------------------------------------------
+
+  var qrKanji = function(data) {
+
+    var _mode = QRMode.MODE_KANJI;
+    var _data = data;
+
+    var stringToBytes = qrcode.stringToBytesFuncs['SJIS'];
+    if (!stringToBytes) {
+      throw 'sjis not supported.';
+    }
+    !function(c, code) {
+      // self test for sjis support.
+      var test = stringToBytes(c);
+      if (test.length != 2 || ( (test[0] << 8) | test[1]) != code) {
+        throw 'sjis not supported.';
+      }
+    }('\u53cb', 0x9746);
+
+    var _bytes = stringToBytes(data);
+
+    var _this = {};
+
+    _this.getMode = function() {
+      return _mode;
+    };
+
+    _this.getLength = function(buffer) {
+      return ~~(_bytes.length / 2);
+    };
+
+    _this.write = function(buffer) {
+
+      var data = _bytes;
+
+      var i = 0;
+
+      while (i + 1 < data.length) {
+
+        var c = ( (0xff & data[i]) << 8) | (0xff & data[i + 1]);
+
+        if (0x8140 <= c && c <= 0x9FFC) {
+          c -= 0x8140;
+        } else if (0xE040 <= c && c <= 0xEBBF) {
+          c -= 0xC140;
+        } else {
+          throw 'illegal char at ' + (i + 1) + '/' + c;
+        }
+
+        c = ( (c >>> 8) & 0xff) * 0xC0 + (c & 0xff);
+
+        buffer.put(c, 13);
+
+        i += 2;
+      }
+
+      if (i < data.length) {
+        throw 'illegal char at ' + (i + 1);
+      }
+    };
+
+    return _this;
+  };
+
+  //=====================================================================
+  // GIF Support etc.
+  //
+
+  //---------------------------------------------------------------------
+  // byteArrayOutputStream
+  //---------------------------------------------------------------------
+
+  var byteArrayOutputStream = function() {
+
+    var _bytes = [];
+
+    var _this = {};
+
+    _this.writeByte = function(b) {
+      _bytes.push(b & 0xff);
+    };
+
+    _this.writeShort = function(i) {
+      _this.writeByte(i);
+      _this.writeByte(i >>> 8);
+    };
+
+    _this.writeBytes = function(b, off, len) {
+      off = off || 0;
+      len = len || b.length;
+      for (var i = 0; i < len; i += 1) {
+        _this.writeByte(b[i + off]);
+      }
+    };
+
+    _this.writeString = function(s) {
+      for (var i = 0; i < s.length; i += 1) {
+        _this.writeByte(s.charCodeAt(i) );
+      }
+    };
+
+    _this.toByteArray = function() {
+      return _bytes;
+    };
+
+    _this.toString = function() {
+      var s = '';
+      s += '[';
+      for (var i = 0; i < _bytes.length; i += 1) {
+        if (i > 0) {
+          s += ',';
+        }
+        s += _bytes[i];
+      }
+      s += ']';
+      return s;
+    };
+
+    return _this;
+  };
+
+  //---------------------------------------------------------------------
+  // base64EncodeOutputStream
+  //---------------------------------------------------------------------
+
+  var base64EncodeOutputStream = function() {
+
+    var _buffer = 0;
+    var _buflen = 0;
+    var _length = 0;
+    var _base64 = '';
+
+    var _this = {};
+
+    var writeEncoded = function(b) {
+      _base64 += String.fromCharCode(encode(b & 0x3f) );
+    };
+
+    var encode = function(n) {
+      if (n < 0) {
+        // error.
+      } else if (n < 26) {
+        return 0x41 + n;
+      } else if (n < 52) {
+        return 0x61 + (n - 26);
+      } else if (n < 62) {
+        return 0x30 + (n - 52);
+      } else if (n == 62) {
+        return 0x2b;
+      } else if (n == 63) {
+        return 0x2f;
+      }
+      throw 'n:' + n;
+    };
+
+    _this.writeByte = function(n) {
+
+      _buffer = (_buffer << 8) | (n & 0xff);
+      _buflen += 8;
+      _length += 1;
+
+      while (_buflen >= 6) {
+        writeEncoded(_buffer >>> (_buflen - 6) );
+        _buflen -= 6;
+      }
+    };
+
+    _this.flush = function() {
+
+      if (_buflen > 0) {
+        writeEncoded(_buffer << (6 - _buflen) );
+        _buffer = 0;
+        _buflen = 0;
+      }
+
+      if (_length % 3 != 0) {
+        // padding
+        var padlen = 3 - _length % 3;
+        for (var i = 0; i < padlen; i += 1) {
+          _base64 += '=';
+        }
+      }
+    };
+
+    _this.toString = function() {
+      return _base64;
+    };
+
+    return _this;
+  };
+
+  //---------------------------------------------------------------------
+  // base64DecodeInputStream
+  //---------------------------------------------------------------------
+
+  var base64DecodeInputStream = function(str) {
+
+    var _str = str;
+    var _pos = 0;
+    var _buffer = 0;
+    var _buflen = 0;
+
+    var _this = {};
+
+    _this.read = function() {
+
+      while (_buflen < 8) {
+
+        if (_pos >= _str.length) {
+          if (_buflen == 0) {
+            return -1;
+          }
+          throw 'unexpected end of file./' + _buflen;
+        }
+
+        var c = _str.charAt(_pos);
+        _pos += 1;
+
+        if (c == '=') {
+          _buflen = 0;
+          return -1;
+        } else if (c.match(/^\s$/) ) {
+          // ignore if whitespace.
+          continue;
+        }
+
+        _buffer = (_buffer << 6) | decode(c.charCodeAt(0) );
+        _buflen += 6;
+      }
+
+      var n = (_buffer >>> (_buflen - 8) ) & 0xff;
+      _buflen -= 8;
+      return n;
+    };
+
+    var decode = function(c) {
+      if (0x41 <= c && c <= 0x5a) {
+        return c - 0x41;
+      } else if (0x61 <= c && c <= 0x7a) {
+        return c - 0x61 + 26;
+      } else if (0x30 <= c && c <= 0x39) {
+        return c - 0x30 + 52;
+      } else if (c == 0x2b) {
+        return 62;
+      } else if (c == 0x2f) {
+        return 63;
+      } else {
+        throw 'c:' + c;
+      }
+    };
+
+    return _this;
+  };
+
+  //---------------------------------------------------------------------
+  // gifImage (B/W)
+  //---------------------------------------------------------------------
+
+  var gifImage = function(width, height) {
+
+    var _width = width;
+    var _height = height;
+    var _data = new Array(width * height);
+
+    var _this = {};
+
+    _this.setPixel = function(x, y, pixel) {
+      _data[y * _width + x] = pixel;
+    };
+
+    _this.write = function(out) {
+
+      //---------------------------------
+      // GIF Signature
+
+      out.writeString('GIF87a');
+
+      //---------------------------------
+      // Screen Descriptor
+
+      out.writeShort(_width);
+      out.writeShort(_height);
+
+      out.writeByte(0x80); // 2bit
+      out.writeByte(0);
+      out.writeByte(0);
+
+      //---------------------------------
+      // Global Color Map
+
+      // black
+      out.writeByte(0x00);
+      out.writeByte(0x00);
+      out.writeByte(0x00);
+
+      // white
+      out.writeByte(0xff);
+      out.writeByte(0xff);
+      out.writeByte(0xff);
+
+      //---------------------------------
+      // Image Descriptor
+
+      out.writeString(',');
+      out.writeShort(0);
+      out.writeShort(0);
+      out.writeShort(_width);
+      out.writeShort(_height);
+      out.writeByte(0);
+
+      //---------------------------------
+      // Local Color Map
+
+      //---------------------------------
+      // Raster Data
+
+      var lzwMinCodeSize = 2;
+      var raster = getLZWRaster(lzwMinCodeSize);
+
+      out.writeByte(lzwMinCodeSize);
+
+      var offset = 0;
+
+      while (raster.length - offset > 255) {
+        out.writeByte(255);
+        out.writeBytes(raster, offset, 255);
+        offset += 255;
+      }
+
+      out.writeByte(raster.length - offset);
+      out.writeBytes(raster, offset, raster.length - offset);
+      out.writeByte(0x00);
+
+      //---------------------------------
+      // GIF Terminator
+      out.writeString(';');
+    };
+
+    var bitOutputStream = function(out) {
+
+      var _out = out;
+      var _bitLength = 0;
+      var _bitBuffer = 0;
+
+      var _this = {};
+
+      _this.write = function(data, length) {
+
+        if ( (data >>> length) != 0) {
+          throw 'length over';
+        }
+
+        while (_bitLength + length >= 8) {
+          _out.writeByte(0xff & ( (data << _bitLength) | _bitBuffer) );
+          length -= (8 - _bitLength);
+          data >>>= (8 - _bitLength);
+          _bitBuffer = 0;
+          _bitLength = 0;
+        }
+
+        _bitBuffer = (data << _bitLength) | _bitBuffer;
+        _bitLength = _bitLength + length;
+      };
+
+      _this.flush = function() {
+        if (_bitLength > 0) {
+          _out.writeByte(_bitBuffer);
+        }
+      };
+
+      return _this;
+    };
+
+    var getLZWRaster = function(lzwMinCodeSize) {
+
+      var clearCode = 1 << lzwMinCodeSize;
+      var endCode = (1 << lzwMinCodeSize) + 1;
+      var bitLength = lzwMinCodeSize + 1;
+
+      // Setup LZWTable
+      var table = lzwTable();
+
+      for (var i = 0; i < clearCode; i += 1) {
+        table.add(String.fromCharCode(i) );
+      }
+      table.add(String.fromCharCode(clearCode) );
+      table.add(String.fromCharCode(endCode) );
+
+      var byteOut = byteArrayOutputStream();
+      var bitOut = bitOutputStream(byteOut);
+
+      // clear code
+      bitOut.write(clearCode, bitLength);
+
+      var dataIndex = 0;
+
+      var s = String.fromCharCode(_data[dataIndex]);
+      dataIndex += 1;
+
+      while (dataIndex < _data.length) {
+
+        var c = String.fromCharCode(_data[dataIndex]);
+        dataIndex += 1;
+
+        if (table.contains(s + c) ) {
+
+          s = s + c;
+
+        } else {
+
+          bitOut.write(table.indexOf(s), bitLength);
+
+          if (table.size() < 0xfff) {
+
+            if (table.size() == (1 << bitLength) ) {
+              bitLength += 1;
+            }
+
+            table.add(s + c);
+          }
+
+          s = c;
+        }
+      }
+
+      bitOut.write(table.indexOf(s), bitLength);
+
+      // end code
+      bitOut.write(endCode, bitLength);
+
+      bitOut.flush();
+
+      return byteOut.toByteArray();
+    };
+
+    var lzwTable = function() {
+
+      var _map = {};
+      var _size = 0;
+
+      var _this = {};
+
+      _this.add = function(key) {
+        if (_this.contains(key) ) {
+          throw 'dup key:' + key;
+        }
+        _map[key] = _size;
+        _size += 1;
+      };
+
+      _this.size = function() {
+        return _size;
+      };
+
+      _this.indexOf = function(key) {
+        return _map[key];
+      };
+
+      _this.contains = function(key) {
+        return typeof _map[key] != 'undefined';
+      };
+
+      return _this;
+    };
+
+    return _this;
+  };
+
+  var createDataURL = function(width, height, getPixel) {
+    var gif = gifImage(width, height);
+    for (var y = 0; y < height; y += 1) {
+      for (var x = 0; x < width; x += 1) {
+        gif.setPixel(x, y, getPixel(x, y) );
+      }
+    }
+
+    var b = byteArrayOutputStream();
+    gif.write(b);
+
+    var base64 = base64EncodeOutputStream();
+    var bytes = b.toByteArray();
+    for (var i = 0; i < bytes.length; i += 1) {
+      base64.writeByte(bytes[i]);
+    }
+    base64.flush();
+
+    return 'data:image/gif;base64,' + base64;
+  };
+
+  //---------------------------------------------------------------------
+  // returns qrcode function.
+
+  return qrcode;
+}();
+
+// multibyte support
+!function() {
+
+  qrcode.stringToBytesFuncs['UTF-8'] = function(s) {
+    // http://stackoverflow.com/questions/18729405/how-to-convert-utf8-string-to-byte-array
+    function toUTF8Array(str) {
+      var utf8 = [];
+      for (var i=0; i < str.length; i++) {
+        var charcode = str.charCodeAt(i);
+        if (charcode < 0x80) utf8.push(charcode);
+        else if (charcode < 0x800) {
+          utf8.push(0xc0 | (charcode >> 6),
+              0x80 | (charcode & 0x3f));
+        }
+        else if (charcode < 0xd800 || charcode >= 0xe000) {
+          utf8.push(0xe0 | (charcode >> 12),
+              0x80 | ((charcode>>6) & 0x3f),
+              0x80 | (charcode & 0x3f));
+        }
+        // surrogate pair
+        else {
+          i++;
+          // UTF-16 encodes 0x10000-0x10FFFF by
+          // subtracting 0x10000 and splitting the
+          // 20 bits of 0x0-0xFFFFF into two halves
+          charcode = 0x10000 + (((charcode & 0x3ff)<<10)
+            | (str.charCodeAt(i) & 0x3ff));
+          utf8.push(0xf0 | (charcode >>18),
+              0x80 | ((charcode>>12) & 0x3f),
+              0x80 | ((charcode>>6) & 0x3f),
+              0x80 | (charcode & 0x3f));
+        }
+      }
+      return utf8;
+    }
+    return toUTF8Array(s);
+  };
+
+}();
+
+(function (factory) {
+  if (typeof define === 'function' && define.amd) {
+      define([], factory);
+  } else if (typeof exports === 'object') {
+      module.exports = factory();
+  }
+}(function () {
+    return qrcode;
+}));
+
+
+/* StreamChat transport and input validation. */
+(function (root, factory) {
+  const api = factory();
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  else root.StreamChatSafety = api;
+})(globalThis, function () {
+  'use strict';
+  const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+  const number = v => typeof v === 'number' && Number.isFinite(v);
+  function control(cmd, val) {
+    if (['toggle', 'prev', 'next', 'reset'].includes(cmd)) return { cmd };
+    if (cmd === 'seek' && number(val) && val >= 0) return { cmd, val: Math.min(val, 864000) };
+    if (cmd === 'zoom' && number(val)) return { cmd, val: clamp(val, .5, 5) };
+    if (cmd === 'zoomBy' && number(val) && val > 0) return { cmd, val: clamp(val, .2, 5) };
+    if (cmd === 'pan' && val && number(val.x) && number(val.y))
+      return { cmd, val: { x: clamp(val.x, -1.5, 1.5), y: clamp(val.y, -1.5, 1.5) } };
+    return null;
+  }
+  function state(o) {
+    if (!o || !['none', 'image', 'video'].includes(o.mode)) return null;
+    const n = (v, lo, hi, fallback = lo) => number(v) ? clamp(v, lo, hi) : fallback;
+    const text = v => typeof v === 'string' ? v.slice(0, 128) : '';
+    const count = Math.floor(n(o.count, 0, 500));
+    const duration = n(o.duration, 0, 864000);
+    return { ...o, mode: o.mode, count, index: count ? Math.floor(n(o.index, 0, count - 1)) : -1,
+      mediaName: text(o.mediaName), prevMediaName: text(o.prevMediaName), nextMediaName: text(o.nextMediaName),
+      duration, current: n(o.current, 0, duration), playing: o.playing === true,
+      zoom: n(o.zoom, .5, 5, 1), panX: n(o.panX, -1.5, 1.5, 0), panY: n(o.panY, -1.5, 1.5, 0),
+      rating: Math.floor(n(o.rating, 0, 5)) };
+  }
+  function createSender(encrypt, current) {
+    const queues = new WeakMap();
+    const replaceable = new Set(['state', 'pointer', 'sharedSpace1', 'presence', 'ping']);
+    return function enqueue(conn, payload) {
+      if (!conn || !conn.open || !payload || typeof payload.t !== 'string') return Promise.resolve(false);
+      let q = queues.get(conn);
+      if (!q) { q = { busy: false, items: [] }; queues.set(conn, q); }
+      return new Promise(resolve => {
+        if (replaceable.has(payload.t)) {
+          const i = q.items.findIndex(x => x.payload.t === payload.t);
+          if (i >= 0) { q.items[i].resolve(false); q.items.splice(i, 1); }
+        }
+        if (q.items.length >= 128) { resolve(false); return; }
+        q.items.push({ payload, resolve });
+        if (q.busy) return;
+        q.busy = true;
+        (async () => {
+          while (q.items.length) {
+            const item = q.items.shift();
+            try {
+              if (!conn.open || current() !== conn) { item.resolve(false); continue; }
+              const encrypted = await encrypt(item.payload);
+              if (!conn.open || current() !== conn) { item.resolve(false); continue; }
+              conn.send(encrypted); item.resolve(true);
+            } catch { item.resolve(false); }
+          }
+          q.busy = false;
+        })();
+      });
+    };
+  }
+  return { control, state, createSender };
+});
+
+/* Same-origin transport discovery with bounded failure and cached credentials. */
+(function (root, factory) {
+  const api = factory();
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  else root.StreamChatTransport = api;
+})(globalThis, function () {
+  'use strict';
+  const STUN = [
+    { urls: 'stun:stun.cloudflare.com:3478' },
+    { urls: 'stun:stun.l.google.com:19302' }
+  ];
+  const CONFIG_NAME = '.well-known/streamchat-transport.json';
+
+  function cleanIce(list) {
+    if (!Array.isArray(list)) return [];
+    return list.slice(0, 12).flatMap(entry => {
+      if (!entry || typeof entry !== 'object') return [];
+      const urls = (Array.isArray(entry.urls) ? entry.urls : [entry.urls])
+        .filter(x => typeof x === 'string' &&
+          /^(stun|stuns|turn|turns):[^\s]{1,250}$/i.test(x)).slice(0, 8);
+      if (!urls.length) return [];
+      const out = { urls };
+      if (typeof entry.username === 'string' && entry.username.length <= 256) out.username = entry.username;
+      if (typeof entry.credential === 'string' && entry.credential.length <= 512) out.credential = entry.credential;
+      return [out];
+    });
+  }
+
+  // Kept for direct-profile callers and tests. The configured list itself must
+  // retain TURN entries so the delayed relay profile can actually work.
+  function directIceServers(list) {
+    return cleanIce(list).flatMap(entry => {
+      const urls = entry.urls.filter(url => /^stuns?:/i.test(url));
+      return urls.length ? [{ urls }] : [];
+    });
+  }
+
+  function routes(config, loc) {
+    const out = [];
+    if (config?.local) out.push({ name: 'local', options: {
+      host: loc.hostname, port: Number(loc.port || (loc.protocol === 'https:' ? 443 : 80)),
+      secure: loc.protocol === 'https:', path: '/streamchat-peer'
+    } });
+    if (config?.allowPublicSignaling !== false && (!config?.local || config.allowPublicSignaling)) out.push({ name: 'public', options: {
+      host: '0.peerjs.com', port: 443, secure: true, path: '/'
+    } });
+    return out;
+  }
+
+  function configUrls() {
+    const urls = [];
+    try {
+      const explicit = typeof document !== 'undefined' &&
+        document.querySelector('meta[name="streamchat-transport-config"]')?.content;
+      if (explicit) urls.push(new URL(explicit, document.baseURI).href);
+    } catch {}
+    try {
+      const ref = typeof document !== 'undefined' ? document.referrer : '';
+      if (ref) {
+        const base = new URL(ref);
+        urls.push(new URL(CONFIG_NAME, base.origin + base.pathname.replace(/[^/]*$/, '')).href);
+        urls.push(new URL('/' + CONFIG_NAME, base.origin).href);
+      }
+    } catch {}
+    try {
+      if (typeof location !== 'undefined' && /^https?:$/i.test(location.protocol)) {
+        urls.push(new URL(CONFIG_NAME, location.href).href);
+        urls.push(new URL('/' + CONFIG_NAME, location.origin).href);
+      }
+    } catch {}
+    return [...new Set(urls)];
+  }
+
+  function createLoader(fetcher, clock = Date.now, privateOnly = false) {
+    let cached = null, until = 0, pending = null;
+    return async function load() {
+      if (cached && clock() < until) return cached;
+      if (pending) return pending;
+      pending = (async () => {
+        await Promise.resolve();
+        let timer, controller;
+        try {
+          controller = new AbortController();
+          timer = setTimeout(() => controller.abort(), 1800);
+          let response = null, lastError = null;
+          for (const url of configUrls()) {
+            try {
+              const r = await fetcher(url, {
+                signal: controller.signal, credentials: 'same-origin', cache: 'no-store',
+                referrerPolicy: 'no-referrer'
+              });
+              if (r.ok) { response = r; break; }
+              lastError = Error('HTTP ' + r.status);
+            } catch (e) { lastError = e; }
+          }
+          if (!response) throw lastError || Error('Transport config unavailable');
+          const data = await response.json();
+          if (data.app !== 'streamchat-transport-v1') throw Error('Unexpected config');
+          const iceServers = cleanIce(data.iceServers);
+          cached = { local: true, allowPublicSignaling: data.allowPublicSignaling === true,
+            expiresAt: Number(data.expiresAt) || 0,
+            iceServers: data.privateOnly ? iceServers : [...STUN, ...iceServers] };
+          const expiry = Number(data.expiresAt) || 0;
+          until = Math.max(clock() + 1000,
+            Math.min(clock() + 300000, expiry ? expiry - 60000 : clock() + 300000));
+        } catch {
+          cached = { local: false, allowPublicSignaling: !privateOnly,
+            expiresAt: 0, iceServers: privateOnly ? [] : [...STUN] };
+          until = clock() + 30000;
+        } finally { clearTimeout(timer); pending = null; }
+        return cached;
+      })();
+      return pending;
+    };
+  }
+
+  return { cleanIce, directIceServers, routes, createLoader };
+});
+
+/* StreamChat signaling route selection. Media and data remain WebRTC connections. */
+(function (root, factory) {
+  const api = factory();
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  else root.StreamChatRoutes = api;
+})(globalThis, function () {
+  'use strict';
+  class Events {
+    constructor() { this.listeners = new Map(); }
+    on(name, fn) {
+      if (!this.listeners.has(name)) this.listeners.set(name, []);
+      this.listeners.get(name).push(fn); return this;
+    }
+    emit(name, ...args) {
+      for (const fn of this.listeners.get(name) || []) {
+        try { fn(...args); } catch (e) { console.warn('Route event', e); }
+      }
+    }
+  }
+  function wrap(raw, route) {
+    return new Proxy(raw, {
+      get(target, prop) {
+        if (prop === 'peer') return target.peer + '~' + route;
+        const value = Reflect.get(target, prop, target);
+        return typeof value === 'function' ? value.bind(target) : value;
+      }
+    });
+  }
+  function split(id) {
+    const p = String(id).lastIndexOf('~');
+    return p < 0 ? { id, route: null } : { id: id.slice(0, p), route: id.slice(p + 1) };
+  }
+  class RoutedPeer extends Events {
+    constructor(Peer, id, routes, options, timing = {}) {
+      super();
+      this.Peer = Peer; this.id = id; this.routes = routes; this.options = options;
+      this.entries = []; this.destroyed = false; this.wasOpen = false; this.preferred = null;
+      this.delay = timing.delay || 4500; this.wait = timing.wait || 2500;
+      this.retry = timing.retry || 8000; this.timers = new Set(); this.pending = new Set();
+      queueMicrotask(() => { if (!this.destroyed) routes.forEach(r => this.boot(r)); });
+    }
+    later(fn, ms) {
+      const t = setTimeout(() => { this.timers.delete(t); if (!this.destroyed) fn(); }, ms);
+      this.timers.add(t); return t;
+    }
+    cancel(t) { clearTimeout(t); this.timers.delete(t); }
+    get disconnected() { return !this.entries.some(e => e.ready); }
+    boot(route) {
+      if (this.destroyed) return;
+      let raw;
+      try { raw = new this.Peer(this.id, { ...this.options, ...route.options }); }
+      catch { this.later(() => this.boot(route), this.retry); return; }
+      const e = { route, raw, ready: false, retrying: false };
+      this.entries.push(e);
+      const lost = () => {
+        e.ready = false;
+        if (this.wasOpen && this.disconnected) { this.wasOpen = false; this.emit('disconnected'); }
+        if (e.retrying || this.destroyed) return;
+        e.retrying = true;
+        this.later(() => {
+          e.retrying = false;
+          if (e.ready) return;
+          if (raw.destroyed) {
+            this.entries = this.entries.filter(x => x !== e); this.boot(route);
+          } else {
+            try { raw.reconnect(); } catch { try { raw.destroy(); } catch {} }
+            this.later(() => { if (!e.ready) lost(); }, this.retry);
+          }
+        }, this.retry);
+      };
+      raw.on('open', () => {
+        if (this.destroyed) return;
+        e.ready = true;
+        if (!this.wasOpen) { this.wasOpen = true; this.emit('open', this.id); }
+      });
+      raw.on('connection', c => this.emit('connection', wrap(c, route.name)));
+      raw.on('call', c => this.emit('call', wrap(c, route.name)));
+      raw.on('disconnected', lost); raw.on('close', lost);
+      raw.on('error', error => {
+        if (error?.type === 'peer-unavailable') return;
+        if (!e.ready || raw.destroyed || raw.disconnected) lost();
+      });
+    }
+    reconnect() {
+      for (const e of this.entries) if (!e.ready && !e.raw.destroyed) {
+        try { e.raw.reconnect(); } catch {}
+      }
+    }
+    ordered() {
+      const list = [...this.entries];
+      if (this.preferred && Date.now() - this.preferredAt < 60000)
+        list.sort((a, b) => Number(b.route.name === this.preferred) - Number(a.route.name === this.preferred));
+      return list;
+    }
+    connect(target, options) {
+      const peer = this, dest = split(target), out = new Events();
+      let raw = null, timer = null, closed = false, opened = false, index = 0, started = Date.now();
+      const finish = () => {
+        if (closed) return;
+        closed = true; peer.cancel(timer); peer.pending.delete(out);
+        try { raw?.close(); } catch {}
+        out.emit('close');
+      };
+      Object.defineProperties(out, {
+        peer: { get: () => raw && opened ? raw.peer + '~' + out.route : target },
+        open: { get: () => !!(opened && !closed && raw?.open) },
+        dataChannel: { get: () => raw?.dataChannel },
+        peerConnection: { get: () => raw?.peerConnection }
+      });
+      out.send = data => { if (!out.open) throw Error('Connection closed'); return raw.send(data); };
+      out.close = finish;
+      this.pending.add(out);
+      const attempt = () => {
+        if (closed || peer.destroyed) return finish();
+        const all = peer.ordered().filter(e => !dest.route || e.route.name === dest.route);
+        if (!all.some(e => e.ready) && Date.now() - started < peer.wait) {
+          timer = peer.later(attempt, 200); return;
+        }
+        const e = all.filter(x => x.ready)[index++];
+        if (!e) return finish();
+        let candidate;
+        try { candidate = e.raw.connect(dest.id, options); } catch { return attempt(); }
+        raw = candidate;
+        const fail = () => {
+          if (closed || raw !== candidate) return;
+          if (opened) return finish();
+          peer.cancel(timer); raw = null;
+          try { candidate.close(); } catch {}
+          attempt();
+        };
+        const onOpen = () => {
+          if (closed || raw !== candidate || opened) return;
+          peer.cancel(timer); opened = true; out.route = e.route.name;
+          peer.preferred = e.route.name; peer.preferredAt = Date.now(); peer.pending.delete(out); out.emit('open');
+        };
+        candidate.on('open', onOpen);
+        candidate.on('data', data => { if (!closed && raw === candidate) out.emit('data', data); });
+        candidate.on('close', fail); candidate.on('error', fail);
+        timer = peer.later(fail, peer.delay);
+        if (candidate.open) onOpen();
+      };
+      queueMicrotask(attempt);
+      return out;
+    }
+    call(target, stream, options) {
+      const dest = split(target);
+      const e = this.ordered().find(x => x.ready && (!dest.route || x.route.name === dest.route));
+      if (!e) throw Error('Signaling route unavailable');
+      const call = e.raw.call(dest.id, stream, options);
+      return call ? wrap(call, e.route.name) : null;
+    }
+    destroy() {
+      if (this.destroyed) return;
+      this.destroyed = true;
+      for (const p of [...this.pending]) p.close();
+      for (const t of this.timers) clearTimeout(t);
+      this.timers.clear();
+      for (const e of this.entries) { try { e.raw.destroy(); } catch {} }
+      this.entries = [];
+    }
+  }
+  return { RoutedPeer, split };
+});
+
+/* Resolve a shareable application URL without using an embedded document URL. */
+(function (root, factory) {
+  const api = factory();
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  else root.StreamChatInviteUrl = api;
+})(globalThis, function () {
+  'use strict';
+  function valid(value) {
+    if (typeof value !== 'string' || !value.trim()) return null;
+    try {
+      const u = new URL(value.trim());
+      const local = ['localhost', '127.0.0.1', '[::1]'].includes(u.hostname);
+      if (!(u.protocol === 'https:' || (u.protocol === 'http:' && local))) return null;
+      if (u.username || u.password || u.hostname.toLowerCase() === 'github.com') return null;
+      u.hash = '';
+      return u.href;
+    } catch { return null; }
+  }
+  function resolve(locationHref, configured) {
+    return valid(configured) || valid(locationHref);
+  }
+  return { valid, resolve };
+});
+
+(()=>{'use strict';
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const enc=new TextEncoder(), dec=new TextDecoder();
 const I18N={
  en:{tagline:'Private • encrypted • ephemeral',name:'Nickname',createRoom:'Create room',joinRoom:'Join',noMedia:'No media',images:'Images',video:'Video',expired:'Room expired',ended:'Room ended',showMedia:'Media',chat:'Chat',end:'End',hiddenTitle:'Hidden',hiddenText:'Return to continue.',message:'Message',roomReady:'Room ready',share:'Share',copy:'Copy',connecting:'Connecting',waiting:'Waiting',connected:'Connected',reconnecting:'Reconnecting',private:'Private',infoTitle:'About this room',captureShield:'Capture Shield',infoPrivacy:'Messages and controls are end-to-end encrypted. Media is streamed in real time; the original file stays on the host device.',infoTrace:'A PeerServer handles signaling only. WebRTC stays untouched when you switch apps or tabs. Reconnection is triggered only after a real connection failure; TURN is used when a direct path is blocked. The room link remains usable for 24 hours unless the room is ended.',infoCapture:'Capture Shield reacts to screenshot shortcuts and some multi-touch capture gestures when the browser exposes them. Operating-system screenshots cannot be guaranteed blocked by a web page.',passwordOptional:'Password (optional)',password:'Password',passwordEmpty:'Leave empty for no password.',passwordNeeded:'Required for this room.',passwordRequired:'Password required',wrongPassword:'Wrong password. Try again.',voice:'voice',voiceUnsupported:'Voice unavailable',voiceTooLarge:'Voice message too large',voicePermission:'Microphone permission required',voiceError:'Microphone error',voiceWait:'Wait for the current voice message',roomBusy:'Room already has two people',backOnline:'Reconnecting',liveMic:'Live',liveMicOn:'Live mic',guestLive:'Guest live',guestMuted:'Guest muted',liveMicError:'Live microphone unavailable'},
@@ -2574,8 +3169,7 @@ function enterRoom(){S.destroyed=false;S.lastPacketAt=Date.now();S.lastUserActiv
 function showWaitingHost(){hideModal()}
 function showJoining(){showModal(`<div class="modalHead"><h3>${esc(T.connecting||'Connecting')}</h3></div>`)}
 function showFatal(text){showModal(`<div class="modalHead"><h3>StreamChat</h3></div><div class="notice">${esc(text)}</div><button id="fatalClose" class="secondary">OK</button>`);$('#fatalClose').onclick=hideModal}
-function showInvite(url){const it=/^it\\b/i.test(navigator.language||''),tr=(a,b)=>it?a:b;showModal('<div class="modalHead"><h3>'+esc(tr('Invita una persona','Invite someone'))+'</h3></div><p>'+esc(tr('Condividi il link oppure il QR con chi vuoi guardare il video.','Share the link or QR code with your viewing partner.'))+'</p><div id="inviteQrWrap" style="display:flex;justify-content:center;padding:10px 0 14px"><img id="inviteQr" alt="QR code StreamChat" style="width:min(68vw,280px);height:min(68vw,280px);background:#fff;padding:10px;border-radius:12px;image-rendering:pixelated"></div><input id="inviteLinkField" readonly aria-label="Invitation link" style="width:100%;margin-bottom:12px"><div class="row"><button id="copyInvite" class="primary grow">'+esc(tr('Copia link','Copy link'))+'</button><button id="copyInviteQr" class="secondary">'+esc(tr('Copia QR','Copy QR'))+'</button></div><div class="row" style="margin-top:8px"><button id="downloadInviteQr" class="secondary grow">'+esc(tr('Scarica QR','Download QR'))+'</button><button id="shareInvite" class="secondary">'+esc(tr('Condividi','Share'))+'</button></div>');const field=$('#inviteLinkField');field.value=url;let qrUrl='';try{const qrCode=qrcode(0,'M');qrCode.addData(url);qrCode.make();qrUrl=qrCode.createDataURL(6,8);$('#inviteQr').src=qrUrl}catch(e){console.warn('QR generation failed',e);$('#inviteQrWrap').textContent=tr('QR non disponibile','QR unavailable')}const copyLink=async()=>{try{if(!navigator.clipboard)throw Error('clipboard');await navigator.clipboard.writeText(url);toast(tr('Link copiato','Link copied'));return true}catch{field.focus();field.select();toast(tr('Copia il link selezionato','Copy the selected link'));return false}};$('#copyInvite').onclick=copyLink;$('#copyInviteQr').onclick=async()=>{try{if(!qrUrl||!navigator.clipboard?.write||!window.ClipboardItem)throw Error('image clipboard');const blob=await (await fetch(qrUrl)).blob();await navigator.clipboard.write([new ClipboardItem({'image/png':blob})]);toast(tr('QR copiato','QR copied'))}catch{toast(tr('Tieni premuto sul QR e scegli Copia immagine','Long-press the QR and choose Copy image'))}};$('#downloadInviteQr').onclick=()=>{if(!qrUrl)return;const a=document.createElement('a');a.href=qrUrl;a.download='streamchat-invite-qr.png';a.click()};const share=$('#shareInvite');share.hidden=!navigator.share;share.onclick=async()=>{try{if(qrUrl&&navigator.canShare){const blob=await (await fetch(qrUrl)).blob();const file=new File([blob],'streamchat-invite-qr.png',{type:'image/png'});if(navigator.canShare({files:[file]})){await navigator.share({title:'StreamChat',files:[file]});return}}await navigator.share({title:'StreamChat',url})}catch(e){if(e.name!=='AbortError')await copyLink()}};}
-function showModal(html,closable=true){const card=$('#modalCard');card.innerHTML=html;if(closable&&!card.querySelector('[data-close-modal]')){const x=document.createElement('button');x.className='modalX';x.type='button';x.setAttribute('data-close-modal','1');x.setAttribute('aria-label','Close');x.textContent='×';card.append(x)}$('#modal').classList.remove('hidden')}function hideModal(){$('#modal').classList.add('hidden')}
+function showInvite(url){const it=/^it\\b/i.test(navigator.language||''),tr=(a,b)=>it?a:b;showModal('<div class="modalHead"><h3>'+esc(tr('Invita una persona','Invite someone'))+'</h3></div><p>'+esc(tr('Condividi questo link oppure il QR con chi vuoi guardare il video.','Share this link or QR with your viewing partner.'))+'</p><input id="inviteLinkField" readonly aria-label="Invitation link" style="width:100%;margin-bottom:12px"><div style="text-align:center;margin:10px 0"><img id="inviteQr" alt="QR code invitation" style="width:220px;height:220px;max-width:100%;background:#fff;padding:10px;border-radius:12px"></div><div class="row"><button id="copyInvite" class="primary grow">'+esc(tr('Copia link','Copy link'))+'</button><button id="copyQr" class="secondary">'+esc(tr('Copia QR','Copy QR'))+'</button></div><div class="row" style="margin-top:8px"><button id="downloadQr" class="secondary grow">'+esc(tr('Scarica QR','Download QR'))+'</button><button id="shareInvite" class="secondary">'+esc(tr('Condividi','Share'))+'</button></div>');const field=$('#inviteLinkField');field.value=url;const qrCode=qrcode(0,'M');qrCode.addData(url);qrCode.make();const qrData=qrCode.createDataURL(6,8);const qrImage=$('#inviteQr');qrImage.src=qrData;const copyLink=async()=>{try{if(!navigator.clipboard)throw Error('clipboard');await navigator.clipboard.writeText(url);toast(tr('Link copiato','Link copied'));return true}catch{field.focus();field.select();toast(tr('Copia il link selezionato','Copy the selected link'));return false}};const copyQr=async()=>{try{const res=await fetch(qrData);const blob=await res.blob();if(!navigator.clipboard||!window.ClipboardItem)throw Error('clipboard');await navigator.clipboard.write([new ClipboardItem({'image/png':blob})]);toast(tr('QR copiato','QR copied'));}catch{toast(tr('Tieni premuto sul QR e copialo','Long-press the QR to copy it'));}};$('#copyInvite').onclick=copyLink;$('#copyQr').onclick=copyQr;$('#downloadQr').onclick=()=>{const a=document.createElement('a');a.href=qrData;a.download='streamchat-invite-qr.png';a.click()};const share=$('#shareInvite');share.hidden=!navigator.share;share.onclick=async()=>{try{const res=await fetch(qrData),blob=await res.blob(),file=new File([blob],'streamchat-invite-qr.png',{type:'image/png'});if(navigator.canShare&&navigator.canShare({files:[file]}))await navigator.share({title:'StreamChat',text:tr('Invito StreamChat','StreamChat invite'),files:[file]});else await navigator.share({title:'StreamChat',url});}catch(e){if(e.name!=='AbortError')await copyLink()}};}function showModal(html,closable=true){const card=$('#modalCard');card.innerHTML=html;if(closable&&!card.querySelector('[data-close-modal]')){const x=document.createElement('button');x.className='modalX';x.type='button';x.setAttribute('data-close-modal','1');x.setAttribute('aria-label','Close');x.textContent='×';card.append(x)}$('#modal').classList.remove('hidden')}function hideModal(){$('#modal').classList.add('hidden')}
 function showInfo(){const ownerSettings=S.role==='host'?`<div class="settingRow"><div class="settingLabel">Watermark</div><button id="watermarkSwitch" class="switch ${S.watermarkEnabled?'on':''}" type="button" role="switch" aria-checked="${S.watermarkEnabled}" aria-label="Watermark"></button></div><div class="settingRow"><div class="settingLabel">${esc(T.captureShield||'Capture Shield')}</div><button id="captureShieldSwitch" class="switch ${S.captureShieldEnabled?'on':''}" type="button" role="switch" aria-checked="${S.captureShieldEnabled}" aria-label="Capture shield"></button></div>`:'';showModal(`<div class="modalHead"><h3>${esc(T.infoTitle||'Information')}</h3></div><div class="infoText"><div>${esc(T.infoPrivacy)}</div><div>${esc(T.infoTrace)}</div><div>${esc(T.infoCapture)}</div>${ownerSettings}<div class="small">© 2026 Sellone Ciamberpi · Proprietary freeware</div></div>`);const sw=$('#watermarkSwitch');if(sw)sw.onclick=()=>setWatermarkEnabled(!S.watermarkEnabled);const cs=$('#captureShieldSwitch');if(cs)cs.onclick=()=>setCaptureShieldEnabled(!S.captureShieldEnabled)}async function copy(s){try{await navigator.clipboard.writeText(s);toast(T.copy||'Copied')}catch{prompt((T.copy||'Copy')+':',s)}}async function shareLink(url){if(navigator.share){try{await navigator.share({title:'StreamChat private room',text:'Join my private StreamChat room',url});return}catch(e){if(e&&e.name==='AbortError')return}}copy(url)}
 function prepareHostStream(){const c=$('#stage'),mobile=matchMedia('(max-width: 780px)').matches||/Android|iPhone|iPad|iPod/i.test(navigator.userAgent);c.width=mobile?960:1280;c.height=mobile?540:720;syncVisualViewport();const visual=c.captureStream(30);for(const t of visual.getVideoTracks()){try{t.contentHint='motion'}catch{}}let tracks=[...visual.getVideoTracks()];try{const v=$('#localVideo');S.audioCtx=new (window.AudioContext||window.webkitAudioContext)();S.audioSource=S.audioCtx.createMediaElementSource(v);S.audioDest=S.audioCtx.createMediaStreamDestination();S.audioSource.connect(S.audioCtx.destination);S.audioSource.connect(S.audioDest);const at=S.audioDest.stream.getAudioTracks()[0];if(at)tracks.push(at)}catch(e){console.warn('audio setup',e)}S.canvasStream=new MediaStream(tracks);startHostRenderer()}
 function addVideoAudio(){try{S.audioCtx&&S.audioCtx.resume&&S.audioCtx.resume()}catch(e){console.warn('audio resume',e)}}
@@ -3197,3 +3791,4 @@ installSafeUxExtras();
 </script>
 </body>
 </html>
+
